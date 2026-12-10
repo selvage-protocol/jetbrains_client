@@ -1,6 +1,7 @@
 package dev.dontblameme.selvage.engine
 
 import dev.dontblameme.selvage.crdt.Json
+import dev.dontblameme.selvage.crdt.NodeLineDriver
 import dev.dontblameme.selvage.crdt.YAny
 import dev.dontblameme.selvage.peer.Ending
 import dev.dontblameme.selvage.peer.Keepalive
@@ -480,8 +481,8 @@ class CrossImplementationTest {
             Thread({ runCatching { guest.burst(path, 7, 150) }.onFailure { failure = it } }, "guest-burst")
                 .apply { start() }
         host.burst(path, 11, 150)
-        alongside.join(TimeUnit.SECONDS.toMillis(TsPeer.REPLY_TIMEOUT_S))
-        if (alongside.isAlive) fail("the guest's burst did not finish in ${TsPeer.REPLY_TIMEOUT_S} s")
+        alongside.join(TimeUnit.SECONDS.toMillis(NodeLineDriver.REPLY_TIMEOUT_S))
+        if (alongside.isAlive) fail("the guest's burst did not finish in ${NodeLineDriver.REPLY_TIMEOUT_S} s")
         failure?.let { throw AssertionError("the guest's burst failed", it) }
         eventually("both replicas converge after both bursts", observed = both) {
             val text = host.text(path)
