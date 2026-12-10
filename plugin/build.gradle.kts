@@ -13,7 +13,7 @@ repositories {
     }
 }
 
-version = "0.4.6"
+version = "0.4.7"
 
 val ideVersion = providers.gradleProperty("selvage.ideVersion").getOrElse("2026.2.3")
 
