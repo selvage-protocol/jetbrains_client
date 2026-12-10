@@ -36,8 +36,10 @@ class Verdict(
      * the first candidate of a colliding id. Null on a refusal, which nothing accepted.
      */
     val verified: ByteArray? = null,
+    /** Neither applied nor refused: a closing before any verified state. It moves no mark. */
+    val ignored: Boolean = false,
 ) {
-    val ok: Boolean get() = reason == null
+    val ok: Boolean get() = reason == null && !ignored
 }
 
 /** A key a state commits: the key, its id, its spelling, and what the state says of it. */
@@ -73,7 +75,8 @@ class Reader(
     var committed: Map<String, Committed> = emptyMap()
         private set
     private var byId: Map<String, List<Committed>> = emptyMap()
-    val marks = HashMap<String, Long>()
+    /** Insertion-ordered: `advance` reinserts, so iteration is least-to-most-recent. */
+    val marks = LinkedHashMap<String, Long>()
 
     /** Key ids an applied state has committed, whose marks are kept while the room's keys are. */
     private val everCommitted = HashSet<String>()
@@ -128,6 +131,11 @@ class Reader(
                 ?: return refused(DropReason.BAD_SIGNATURE, envelope)
         val plaintext = Frames.opens(roomId, frameKey, envelope) ?: return refused(DropReason.BAD_AEAD, envelope)
         val payload = Payload.read(kind, plaintext) ?: return refused(DropReason.BAD_PAYLOAD, envelope)
+        // A closing before any verified state is ignored, neither applied nor refused: it
+        // moves neither mark, so the state below it still applies when it arrives.
+        if (kind == 2L && payload is Payload.Closing && issued == 0L) {
+            return Verdict(null, id, kind, envelope.counter, plaintext, payload, null, ignored = true)
+        }
         val stated = payload.stated
         if (stated != null && stated <= issued && ReaderGuard.IGNORE_ISSUED !in guards) {
             return refused(DropReason.STALE_ISSUED, envelope)
@@ -150,7 +158,7 @@ class Reader(
             }
 
             is Payload.Holds -> {
-                holds[id] = payload.holds.filter(Payload::usablePath)
+                holds[id] = boundedHolds(payload.holds)
             }
 
             else -> {}
@@ -197,7 +205,42 @@ class Reader(
         id: String,
         counter: Long,
     ) {
-        marks[id] = maxOf(marks[id] ?: 0L, counter)
+        val mark = maxOf(marks[id] ?: 0L, counter)
+        // Reinsertion keeps the map in least-to-most-recently-advanced order, which is the
+        // order the cap prunes in.
+        marks.remove(id)
+        marks[id] = mark
+        if (marks.size > MAX_MARKS) pruneMarks()
+    }
+
+    /** Drops the oldest marks no applied state commits, until the cap holds again. */
+    private fun pruneMarks() {
+        val committedIds = byId.keys
+        val iterator = marks.keys.iterator()
+        while (marks.size > MAX_MARKS && iterator.hasNext()) {
+            val id = iterator.next()
+            if (id !in committedIds) iterator.remove()
+        }
+    }
+
+    /**
+     * A hold set cut to the listing ceiling, the unusable paths already dropped.
+     *
+     * The ceiling binds the host's seal; a receiver that kept a whole hold set a sender wrote
+     * past it would rebuild the open set from it after every frame. The cut is the listing
+     * walk's own rule: stop where the seal stops.
+     */
+    private fun boundedHolds(paths: List<String>): List<String> {
+        val kept = ArrayList<String>()
+        var bytes = 0L
+        for (path in paths) {
+            if (!Payload.usablePath(path)) continue
+            val size = path.toByteArray(Charsets.UTF_8).size.toLong()
+            if (kept.size >= MAX_HOLDS_PATHS || bytes + size > MAX_HOLDS_BYTES) break
+            kept.add(path)
+            bytes += size
+        }
+        return kept
     }
 
     private fun refused(
@@ -206,6 +249,12 @@ class Reader(
     ) = Verdict(reason, Bytes.hex(envelope.keyId), envelope.kind, envelope.counter)
 
     companion object {
+        /** The most replay marks kept for keys no applied state commits (`PROTOCOL.md` §13.3's sanctioned cap). */
+        const val MAX_MARKS = 1024
+
+        /** The listing ceiling a hold set is cut to: `listing_paths` and `listing_path_bytes_total` in `limits.json`. */
+        const val MAX_HOLDS_PATHS = 100_000
+        const val MAX_HOLDS_BYTES = 4L * 1024 * 1024
         /**
          * Whether a `kind = 0` plaintext carries document content: a SyncStep2 or an Update
          * anywhere in its stream, not only in its first message (§6.1 step 10). The walk is

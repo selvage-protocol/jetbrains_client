@@ -90,6 +90,11 @@ class FrameVectorsTest {
                     if (verdict.payload == Payload.Content) apply(replica, verdict.plaintext)
                 }
 
+                "expectIgnore" -> {
+                    assertions++
+                    val verdict = reader.read(frame())
+                    if (!verdict.ignored) throw Failure("$where: not ignored: ok=${verdict.ok} reason=${verdict.reason?.wire}")
+                }
                 "expectReject" -> {
                     assertions++
                     val verdict = reader.read(frame())

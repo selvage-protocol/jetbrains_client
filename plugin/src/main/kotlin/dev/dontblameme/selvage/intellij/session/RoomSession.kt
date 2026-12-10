@@ -1217,7 +1217,10 @@ class RoomSession(
         try {
             mirrorWork.submit { mirror.remove() }.get(MIRROR_REMOVE_WAIT_S, java.util.concurrent.TimeUnit.SECONDS)
         } catch (e: java.util.concurrent.TimeoutException) {
-            mirror.remove()
+            // The listing write is still queued or running ahead of the removal on the same
+            // executor: deleting now, on this thread, races the write this ordering exists to
+            // follow. Leave the mirror: the next join's pruning removes it.
+            return
         } catch (e: java.util.concurrent.ExecutionException) {
             mirror.remove()
         }

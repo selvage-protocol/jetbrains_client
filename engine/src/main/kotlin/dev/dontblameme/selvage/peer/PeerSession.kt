@@ -795,6 +795,10 @@ class PeerSession(
         // §8.4). The tick that follows a re-seat is what holds it again while the gate is shut.
         awarenessHeld = false
         counter = 0
+        // The held state frame was sealed under the dead key for the old connection: a peer
+        // joining before the next signed state must not be answered with it, one generation
+        // stale. The first state after the re-seat holds a fresh one again.
+        heldStateFrame = null
         announcedAt = null
         handshakenAt = null
         resyncFrom = null
@@ -880,8 +884,8 @@ class PeerSession(
         if (speculative) beginSpeculation()
         val update =
             editLocally(path) { handle ->
-                if (index < 0 || length < 0 || index + length > handle.length) {
-                    throw IndexOutOfBoundsException("there is no range $index..${index + length} in \"$path\"")
+                if (index < 0 || length < 0 || length > handle.length - index) {
+                    throw IndexOutOfBoundsException("there is no range $index..${index.toLong() + length} in \"$path\"")
                 }
                 handle.delete(index, length)
             }

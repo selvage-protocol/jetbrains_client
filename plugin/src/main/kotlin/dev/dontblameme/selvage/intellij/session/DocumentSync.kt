@@ -255,7 +255,7 @@ class DocumentSync(
         if (viewer) lock(entry, true)
         if (seed && !viewer && !replica.has(path)) {
             val text = document.text
-            if (replica.replaceIf(path, "", 0, 0, text)) {
+            if (!Editing.hasLoneSurrogate(text) && replica.replaceIf(path, "", 0, 0, text)) {
                 entry.editor = replica.editorText(entry.path)
                 entry.shadow = entry.editor.text
             }
@@ -313,6 +313,15 @@ class DocumentSync(
         entry: Bound,
         event: DocumentEvent,
     ) {
+        // The listener can fire on the thread that made the change, not only the EDT, and
+        // everything below mutates `Bound` state the EDT's syncs read. Off the EDT, hand the
+        // event over whole; the echo guard in `changed` names a misrebuilt `before` divergence
+        // instead of publishing against a stale shadow.
+        val app = com.intellij.openapi.application.ApplicationManager.getApplication()
+        if (app != null && !app.isDispatchThread) {
+            app.invokeLater({ changed(entry, event) }, com.intellij.openapi.application.ModalityState.nonModal())
+            return
+        }
         if (echoGuard && entry.applying > 0) return
         if (viewer) {
             scheduleSync(entry)
@@ -532,6 +541,17 @@ class DocumentSync(
         target: String,
         changes: List<TextChange>?,
     ): Boolean {
+        // A room text past the file bound is not landed or saved: two peers under the bound
+        // can merge past it, and writing it would put this client over the bound it enforces
+        // on its own edits. Reported once, like the outbound refusal, and left standing.
+        if (Grant.overFileBound(target)) {
+            if (entry.refused != target) {
+                entry.refused = target
+                reports.overBound(entry.path)
+            }
+            entry.shadow = entry.document.text
+            return false
+        }
         entry.shadow = target
         val landed = if (changes == null) bring(entry, target) else edit(entry, changes)
         if (landed) {

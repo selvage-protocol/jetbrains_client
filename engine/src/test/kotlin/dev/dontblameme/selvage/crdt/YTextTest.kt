@@ -45,10 +45,33 @@ class YTextTest {
         assertFailsWith<IndexOutOfBoundsException> { text.delete(1, 2) }
         assertFailsWith<IndexOutOfBoundsException> { text.delete(-1, 1) }
         assertFailsWith<IndexOutOfBoundsException> { text.delete(0, -1) }
+        // The range check must not add index and length: near Int.MAX_VALUE the sum wraps
+        // negative and the old form let the delete through, silently deleting a suffix.
+        assertFailsWith<IndexOutOfBoundsException> { text.delete(1, Int.MAX_VALUE) }
+        assertFailsWith<IndexOutOfBoundsException> { text.delete(Int.MAX_VALUE, 1) }
+        assertFailsWith<IndexOutOfBoundsException> { text.delete(Int.MAX_VALUE, Int.MAX_VALUE) }
         text.insert(1, "")
         text.delete(1, 0)
         assertEquals("ab", text.toString())
         assertTrue(updates.isEmpty())
+    }
+
+    @Test
+    fun splicing_at_the_edges_splits_nothing() {
+        val whole = ContentString("ab")
+        val right = whole.splice(0) as ContentString
+        assertEquals("", whole.str)
+        assertEquals("ab", right.str)
+
+        val full = ContentString("ab")
+        val none = full.splice(2) as ContentString
+        assertEquals("ab", full.str)
+        assertEquals("", none.str)
+
+        val lone = ContentString("a\uD83D")
+        val afterLone = lone.splice(2) as ContentString
+        assertEquals("a\uD83D", lone.str)
+        assertEquals("", afterLone.str)
     }
 
     @Test
