@@ -930,7 +930,6 @@ class SelvageService : Disposable {
 
         fun get(): SelvageService = ApplicationManager.getApplication().getService(SelvageService::class.java)
 
-
         /**
          * The mirror opens untrusted, in the IDE's safe mode, as VS Code keeps it in Restricted Mode: its
          * build files are the host's text, and joining a room is not agreeing to run what the host wrote.

@@ -71,7 +71,6 @@ class StructStore {
         return struct
     }
 
-
     companion object {
         /** The index of the struct that holds [clock], by yjs's pivoting binary search. */
         fun findIndex(

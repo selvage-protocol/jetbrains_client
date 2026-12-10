@@ -322,7 +322,6 @@ class RoomSession(
         ).joinToString("\n")
     }
 
-
     fun isReconnecting(): Boolean = reconnecting
 
     fun inviteLabel(now: Long = System.currentTimeMillis()): String =

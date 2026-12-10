@@ -118,7 +118,6 @@ object Say {
 
     fun noOneHasFile() = "Selvage: no one in the room has a file open yet."
 
-
     fun couldNotOpen(
         path: String,
         why: String,
@@ -236,7 +235,6 @@ object Say {
 
     fun disconnectedHost() =
         "Selvage: the connection ended and the session is over; this client cannot resume a hosting session, so it will not reconnect."
-
 
     fun copyKept(
         sentence: String,

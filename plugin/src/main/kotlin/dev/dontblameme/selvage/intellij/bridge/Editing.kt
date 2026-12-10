@@ -53,7 +53,6 @@ object Editing {
         return TextChange(start, endFrom, to.substring(start, endTo))
     }
 
-
     /** Whether [text] holds half a character: a surrogate without its partner (`PROTOCOL.md` §7). */
     fun hasLoneSurrogate(text: String): Boolean {
         var index = 0
@@ -73,5 +72,4 @@ object Editing {
         text: String,
         change: TextChange,
     ): String = text.substring(0, change.start) + change.text + text.substring(maxOf(change.end, change.start))
-
 }
