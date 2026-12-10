@@ -24,6 +24,7 @@
     · <a href="https://github.com/selvage-protocol/jetbrains_client/issues">Report an issue</a></p>
     ]]></description>
     <change-notes><![CDATA[
+    <p>0.4.7 bounds what a receiver retains while it waits for missing content, refuses deletes that wrap the counter, and ignores a closing frame that arrives before any verified state. A relayed closing can no longer move the issued mark and lock out the state below it. Finding the end of a text now reaches it from the branch tail instead of walking from the start.</p>
     <p>0.4.6 cuts allocation churn in the shared codecs that run on every keystroke and frame. Update encoding allocates 3,993 B per operation instead of 4,945 B, 19.3% less. Frame reading allocates 60,688 B instead of 67,483 B, 10.1% less. The engine suite ran in 26.5 s instead of 27.8 s.</p>
     <p>0.4.5</p>
     <ul>
