@@ -102,4 +102,3 @@ val liveTest by tasks.registering(Test::class) {
     shouldRunAfter(tasks.test)
     configureSuite()
 }
-
