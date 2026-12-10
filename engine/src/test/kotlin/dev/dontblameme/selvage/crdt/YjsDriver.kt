@@ -1,11 +1,6 @@
 package dev.dontblameme.selvage.crdt
 
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import kotlin.test.fail
 
 /**
@@ -13,45 +8,19 @@ import kotlin.test.fail
  * Every reply is awaited for at most [REPLY_TIMEOUT_S] seconds, and [close] ends the process
  * within [EXIT_TIMEOUT_S] seconds, forcibly if it has to.
  */
-class YjsDriver : AutoCloseable {
-    private val process: Process
-    private val stdin: OutputStreamWriter
-    private val replies = LinkedBlockingQueue<String>()
-    private val stderr = StringBuffer()
-
+class YjsDriver :
+    NodeLineDriver(
+        "yjs driver",
+        File(TestPaths.workspaceRoot, "engine/src/test/node/yjs-driver.mjs")
+            .also { check(it.isFile) { "the yjs driver is missing: $it" } },
+        TestPaths.yjsNodeModules.absolutePath,
+    ) {
     init {
-        val driver = File(TestPaths.workspaceRoot, "engine/src/test/node/yjs-driver.mjs")
-        check(driver.isFile) { "the yjs driver is missing: $driver" }
-        process =
-            ProcessBuilder(TestPaths.node, driver.absolutePath, TestPaths.yjsNodeModules.absolutePath)
-                .directory(TestPaths.workspaceRoot)
-                .start()
-        stdin = OutputStreamWriter(process.outputStream, Charsets.UTF_8)
-        pump(
-            "yjs-driver-stdout",
-            BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)),
-        ) { replies.put(it) }
-        pump("yjs-driver-stderr", BufferedReader(InputStreamReader(process.errorStream, Charsets.UTF_8))) {
-            stderr.append(it).append('\n')
-        }
         val versions = call("versions")
         val yjs = (versions["yjs"] as YAny.Str).value
         check(
             yjs.startsWith("13."),
         ) { "the differential test needs yjs 13.x, found $yjs in ${TestPaths.yjsNodeModules}" }
-    }
-
-    private fun pump(
-        name: String,
-        reader: BufferedReader,
-        sink: (String) -> Unit,
-    ) {
-        Thread({
-            reader.useLines { lines -> lines.forEach(sink) }
-        }, name).apply {
-            isDaemon = true
-            start()
-        }
     }
 
     val versions: YAny.Obj by lazy { call("versions") }
@@ -62,25 +31,7 @@ class YjsDriver : AutoCloseable {
         vararg args: Pair<String, Any?>,
     ): YAny.Obj {
         val request = YAny.Obj.of(listOf("op" to YAny.Str(op)) + args.map { (k, v) -> k to toAny(v) })
-        stdin.write(Json.stringify(request)!!)
-        stdin.write("\n")
-        stdin.flush()
-        val line =
-            replies.poll(REPLY_TIMEOUT_S, TimeUnit.SECONDS)
-                ?: fail(
-                    "yjs driver gave no reply to $op in ${REPLY_TIMEOUT_S}s (alive: ${process.isAlive}); stderr:\n$stderr",
-                )
-        val reply = Json.parse(line) as YAny.Obj
-        if (reply["ok"] !=
-            YAny.Bool(true)
-        ) {
-            fail(
-                "yjs driver failed $op: ${(reply["error"] as? YAny.Str)?.value}\nrequest: ${Json.stringify(
-                    request,
-                )}",
-            )
-        }
-        return reply
+        return callRaw(op, request)
     }
 
     fun hex(
@@ -89,18 +40,7 @@ class YjsDriver : AutoCloseable {
         vararg args: Pair<String, Any?>,
     ): ByteArray = (call(op, *args)[key] as YAny.Str).value.hexToBytes()
 
-    override fun close() {
-        runCatching { stdin.close() }
-        if (!process.waitFor(EXIT_TIMEOUT_S, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            process.waitFor(EXIT_TIMEOUT_S, TimeUnit.SECONDS)
-        }
-    }
-
     companion object {
-        const val REPLY_TIMEOUT_S = 30L
-        const val EXIT_TIMEOUT_S = 10L
-
         fun toAny(v: Any?): YAny =
             when (v) {
                 null -> YAny.Null

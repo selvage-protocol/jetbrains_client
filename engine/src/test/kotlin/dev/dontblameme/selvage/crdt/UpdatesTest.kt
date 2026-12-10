@@ -2,6 +2,7 @@ package dev.dontblameme.selvage.crdt
 
 import org.junit.jupiter.api.Timeout
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -313,6 +314,86 @@ class UpdatesTest {
             },
         )
         assertEquals(mapOf(5L to 1L), doc.store.stateVector())
+    }
+
+    @Test
+    fun generated_counts_past_the_bytes_left_are_refused_before_allocating() {
+        val random = Random(20261003)
+
+        // Shapes 0 to 3 build the four counted reads: a JSON list, an Any list, and the Any array
+        // and object inside an Any list. Each element present takes the bytes in `perElement`
+        // below, and itemWith adds one trailing byte after the content.
+        fun update(
+            shape: Int,
+            claimed: Int,
+            present: Int,
+        ): ByteArray {
+            fun Lib0Encoder.elements(count: Int) {
+                repeat(count) {
+                    when (shape) {
+                        0 -> {
+                            writeVarString("1")
+                        }
+
+                        3 -> {
+                            writeVarString("")
+                            writeUint8(120)
+                        }
+
+                        else -> {
+                            writeUint8(120)
+                        }
+                    }
+                }
+            }
+            return when (shape) {
+                0 -> {
+                    itemWith(Content.JSON) {
+                        writeVarUint(claimed)
+                        elements(present)
+                    }
+                }
+
+                1 -> {
+                    itemWith(Content.ANY) {
+                        writeVarUint(claimed)
+                        elements(present)
+                    }
+                }
+
+                else -> {
+                    itemWith(Content.ANY) {
+                        writeVarUint(1)
+                        writeUint8(if (shape == 2) 117 else 118)
+                        writeVarUint(claimed)
+                        elements(present)
+                    }
+                }
+            }
+        }
+        repeat(48) { case ->
+            val shape = case % 4
+            val present = 1 + random.nextInt(3)
+            val perElement = if (shape == 0 || shape == 3) 2 else 1
+            val claimed =
+                if (case < 4 || case % 3 == 2) {
+                    Int.MAX_VALUE - random.nextInt(1024)
+                } else {
+                    present * perElement + 2 + random.nextInt(64)
+                }
+            val doc = Doc(1)
+            assertFailsWith<DecodeException>("shape $shape claimed $claimed present $present") {
+                Updates.applyUpdate(doc, update(shape, claimed, present))
+            }
+            assertEquals(emptyMap<Long, Long>(), doc.store.stateVector(), "shape $shape claimed $claimed")
+        }
+        for (shape in 0..3) {
+            val present = 1 + random.nextInt(3)
+            val doc = Doc(1)
+            Updates.applyUpdate(doc, update(shape, present, present))
+            val length = if (shape < 2) present.toLong() else 1L
+            assertEquals(mapOf(5L to length), doc.store.stateVector(), "shape $shape present $present")
+        }
     }
 
     @Test

@@ -19,8 +19,7 @@
 # (`plugin/src/e2e/resources/META-INF/plugin.xml`) carries the driver's own version, which is never
 # published. The change notes in `plugin/src/main/resources/META-INF/plugin.xml` are prose written
 # for the version they describe, so this does not write them: `release.yml` refuses a version whose
-# notes are not there. `scripts/test-bump-version.sh` runs this on a copy of the checkout and
-# asserts that a bump writes these two files and no others.
+# notes are not there.
 #
 # The word is applied to the version `plugin/build.gradle.kts` carries: `patch` moves the last
 # component (0.1.0 -> 0.1.1), `minor` the middle one and zeros the last (0.1.0 -> 0.2.0), and

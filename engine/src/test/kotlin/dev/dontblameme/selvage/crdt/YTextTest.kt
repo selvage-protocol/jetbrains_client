@@ -45,10 +45,33 @@ class YTextTest {
         assertFailsWith<IndexOutOfBoundsException> { text.delete(1, 2) }
         assertFailsWith<IndexOutOfBoundsException> { text.delete(-1, 1) }
         assertFailsWith<IndexOutOfBoundsException> { text.delete(0, -1) }
+        // The range check must not add index and length: near Int.MAX_VALUE the sum wraps
+        // negative and the old form let the delete through, silently deleting a suffix.
+        assertFailsWith<IndexOutOfBoundsException> { text.delete(1, Int.MAX_VALUE) }
+        assertFailsWith<IndexOutOfBoundsException> { text.delete(Int.MAX_VALUE, 1) }
+        assertFailsWith<IndexOutOfBoundsException> { text.delete(Int.MAX_VALUE, Int.MAX_VALUE) }
         text.insert(1, "")
         text.delete(1, 0)
         assertEquals("ab", text.toString())
         assertTrue(updates.isEmpty())
+    }
+
+    @Test
+    fun splicing_at_the_edges_splits_nothing() {
+        val whole = ContentString("ab")
+        val right = whole.splice(0) as ContentString
+        assertEquals("", whole.str)
+        assertEquals("ab", right.str)
+
+        val full = ContentString("ab")
+        val none = full.splice(2) as ContentString
+        assertEquals("ab", full.str)
+        assertEquals("", none.str)
+
+        val lone = ContentString("a\uD83D")
+        val afterLone = lone.splice(2) as ContentString
+        assertEquals("a\uD83D", lone.str)
+        assertEquals("", afterLone.str)
     }
 
     @Test
@@ -209,5 +232,36 @@ class YTextTest {
         assertEquals("yx", text.toString())
         assertEquals(2, updates.size, "the edit after the cancellation did not emit its update")
         assertEquals(1, seen.size, "the edit after the cancellation did not reach its observers")
+    }
+
+    /**
+     * One transaction edits A, then appends to B. A's observer runs before B's delta is
+     * computed, and its delete splits the item the transaction appended to B. B's pending
+     * delta must still cover the whole append, or the observer delta that follows it
+     * retains past the end of the text it applies to.
+     */
+    @Test
+    fun an_observer_delete_does_not_truncate_the_pending_delta_of_the_text_it_splits() {
+        val doc = Doc(1)
+        val a = doc.getText("a.txt")
+        val b = doc.getText("b.txt")
+        b.insert(0, "qq")
+        val bEvents = ArrayList<TextEvent>()
+        b.observe { bEvents.add(it) }
+        var deleted = false
+        a.observe {
+            if (!deleted) {
+                deleted = true
+                b.delete(3, 1)
+            }
+        }
+        doc.transact {
+            a.insert(0, "x")
+            b.insert(2, "ab")
+        }
+        assertEquals("qqa", b.toString())
+        assertEquals(listOf(TextDelta.Retain(2), TextDelta.Insert("ab")), bEvents[0].delta)
+        assertEquals(listOf(TextDelta.Retain(3), TextDelta.Delete(1)), bEvents[1].delta)
+        assertEquals(2, bEvents.size)
     }
 }

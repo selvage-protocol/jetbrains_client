@@ -138,11 +138,18 @@ class ContentString(
     override val countable get() = true
 
     override fun splice(offset: Int): Content {
+        if (offset <= 0) {
+            val right = ContentString(str)
+            str = ""
+            return right
+        }
+        if (offset >= str.length) return ContentString("")
         val right = ContentString(str.substring(offset))
-        str = str.substring(0, offset)
+        val left = str.substring(0, offset)
+        str = left
         // yjs does not split a surrogate pair: both halves of a split pair become U+FFFD.
-        if (str[offset - 1].isHighSurrogate()) {
-            str = str.substring(0, offset - 1) + '�'
+        if (left[left.length - 1].isHighSurrogate()) {
+            str = left.substring(0, offset - 1) + '�'
             right.str = '�' + right.str.substring(1)
         }
         return right
@@ -316,6 +323,7 @@ class ContentType(
             item = item.right
         }
         type.start = null
+        type.tail = null
         for (last in type.map.values) {
             var entry: Item? = last
             while (entry != null) {

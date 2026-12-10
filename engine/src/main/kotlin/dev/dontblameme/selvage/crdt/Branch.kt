@@ -18,9 +18,16 @@ class Branch internal constructor(
     var rootName: String? = null
         internal set
     var start: Item? = null
+
+    /** The last item of the [start] chain. Every site that relinks the chain maintains it. */
+    var tail: Item? = null
+        internal set
+
+    /** Whether a format item was ever linked here, which sends position walks forward from the start. */
+    var hasFormatItems: Boolean = false
+        internal set
     val map = LinkedHashMap<String, Item>()
     var length: Int = 0
-
     internal val observers = ArrayList<(TextEvent) -> Unit>()
 
     internal fun integrate(

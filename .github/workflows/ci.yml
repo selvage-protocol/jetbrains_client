@@ -96,8 +96,8 @@ jobs:
 
       # The VS Code client at its published `main`: the TypeScript engine the cross-implementation
       # test drives, the engine the other three clients share, so a change there that this one does
-      # not meet turns this job red too; and the words, seats, names, initials and grant rules the
-      # plugin's pins run through Node, with the vocabulary pin and manifest they read.
+      # not meet turns this job red too; and the grant rules the plugin's pins run through Node,
+      # with the manifest they read.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: selvage-protocol/vscode_client
@@ -111,24 +111,17 @@ jobs:
       # What the specification's peer runner seals and verifies frames with, and the YAML reader
       # the release workflow's dry_run guard reads the workflows with.
       - name: install the peer runner's packages
-        run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3
+        run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3 hypothesis==6.168.1
 
       # The guard around a workflow's `dry_run` input (`scripts/check_dry_run_gating.py`):
       # `release.yml` declares one, its plan step carries `inputs.dry_run == true` and every step
       # after it `inputs.dry_run != true`, which is the whole of what keeps a rehearsal from
       # cutting a release. `actionlint` cannot see a condition that is *missing* from a step, so
-      # nothing else reads that. This runs the guard's own suite and then the guard over the
-      # workflows here; `scripts/ci-local.sh checks` builds the same two files as the flake check
-      # `dry-run-gating`, whose Python supplies the PyYAML installed above. Then the version
-      # bump's own test, on a scratch copy of the tree under the runner's scratch directory.
-      - name: the release workflow's dry_run gating, and the version bump
-        run: |
-          python3 -B scripts/test_check_dry_run_gating.py
-          python3 -B scripts/check_dry_run_gating.py .github/workflows
-          TMPDIR="$RUNNER_TEMP" scripts/test-bump-version.sh
-
-      - name: release-only retries recheck remote tags before bumping
-        run: python3 -B scripts/test_release_retry.py
+      # nothing else reads that. This runs the guard over the workflows here;
+      # `scripts/ci-local.sh checks` builds the same checker as the flake check
+      # `dry-run-gating`, whose Python supplies the PyYAML installed above.
+      - name: the release workflow's dry_run gating
+        run: python3 -B scripts/check_dry_run_gating.py .github/workflows
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:

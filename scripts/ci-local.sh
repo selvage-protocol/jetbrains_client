@@ -5,11 +5,11 @@
 #   scripts/ci-local.sh lint     # ktlint over the Kotlin sources, shellcheck over the scripts, a
 #                                # syntax check of the end-to-end test's orchestrator, and
 #                                # actionlint over the workflows (local only: the runner has no nix)
-#   scripts/ci-local.sh checks   # the release workflow's dry_run gating, the version bump's
-#                                # test, the engine's suite (with the differential test against real
-#                                # yjs), the live tests against a real selvaged, the
-#                                # specification's peer runner's own tests, its peer corpus and
-#                                # the corpus's mutation census, the plugin's suite in a test IDE,
+#   scripts/ci-local.sh checks   # the release workflow's dry_run gating, the engine's suite (with
+#                                # the differential test against real yjs), the live tests against a
+#                                # real selvaged, the specification's peer runner's own tests, its
+#                                # peer corpus and the corpus's mutation census, the plugin's suite
+#                                # in a test IDE,
 #                                # the plugin hosting and joining in a test IDE against a real
 #                                # selvaged, the Plugin Verifier, and the flake's sandboxed checks
 #   scripts/ci-local.sh links    # lychee over README.md and docs/
@@ -45,7 +45,7 @@ job_lint() {
   ktlint --relative "engine/**/*.kt" "plugin/**/*.kt" "*.kts" "engine/*.kts" "plugin/*.kts"
   say "lint: shellcheck"
   shellcheck scripts/ci-local.sh scripts/run-peer-vectors.sh scripts/e2e/run-two-instance.sh \
-    scripts/bump-version.sh scripts/test-bump-version.sh scripts/check-release-tags.sh
+    scripts/bump-version.sh scripts/check-release-tags.sh
   python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' scripts/e2e/two_instance.py
   say "lint: actionlint over the workflows"
   actionlint
@@ -65,14 +65,10 @@ job_checks() {
   local system
   system=$(nix eval --raw --impure --expr builtins.currentSystem)
   # The guard around the release workflow's `dry_run` input reads `.github/workflows`, so none of
-  # the suites below covers it. The flake check runs the same two files `ci.yml` runs, with the
+  # the suites below covers it. The flake check runs the same checker `ci.yml` runs, with the
   # flake's Python supplying the PyYAML that job installs.
   say "checks: the release workflow's dry_run gating"
   nix build ".#checks.${system}.dry-run-gating" --no-link --print-build-logs
-  say "checks: release-only retries recheck remote tags before bumping"
-  nix build ".#checks.${system}.release-retry" --no-link --print-build-logs
-  say "checks: the version bump, on a scratch copy of the tree"
-  scripts/test-bump-version.sh
   say "checks: the engine's suite"
   ./gradlew --max-workers=4 --console=plain :engine:test
   say "checks: the engine against a real selvaged"

@@ -1,10 +1,8 @@
 package dev.dontblameme.selvage.intellij.bridge
 
 /**
- * Every sentence this client puts in front of a person, worded as the VS Code client words it.
- * `VocabularyTest` renders each with `${}` for its holes and requires it among the sentences
- * `vscode_client/test/vocabulary.test.ts`
- * pins, except the few this editor says in its own words, which it pins by name.
+ * Every sentence this client puts in front of a person, worded as the VS Code client words it,
+ * except the few this editor says in its own words.
  */
 object Say {
     const val WRAP = "Selvage: "
@@ -119,8 +117,6 @@ object Say {
     fun viewerReadOnly() = "Selvage: you are a viewer in this room, so its documents are read-only."
 
     fun noOneHasFile() = "Selvage: no one in the room has a file open yet."
-
-    fun noSharedDocumentMatches(wanted: String) = "Selvage: no shared document matches \"$wanted\"."
 
     fun couldNotOpen(
         path: String,
@@ -240,8 +236,6 @@ object Say {
     fun disconnectedHost() =
         "Selvage: the connection ended and the session is over; this client cannot resume a hosting session, so it will not reconnect."
 
-    fun roomFull() = "Selvage: the room is full — it seats no more people."
-
     fun copyKept(
         sentence: String,
         root: String,
@@ -302,6 +296,10 @@ object Say {
 
             GrantFolder.Refusal.BINARY -> {
                 "it is a binary file, and a room carries text, so this is not a file that can be shared at all"
+            }
+
+            GrantFolder.Refusal.DAMAGED -> {
+                "its text carries unpaired surrogates, which a room cannot carry as written"
             }
         }
 

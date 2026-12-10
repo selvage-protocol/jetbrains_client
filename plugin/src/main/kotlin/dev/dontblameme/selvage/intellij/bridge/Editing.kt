@@ -53,12 +53,6 @@ object Editing {
         return TextChange(start, endFrom, to.substring(start, endTo))
     }
 
-    /** Whether [change] of [text] puts a boundary between the two halves of one character. */
-    fun splitsCharacter(
-        text: String,
-        change: TextChange,
-    ): Boolean = splitsPair(text, change.start) || splitsPair(text, change.end)
-
     /** Whether [text] holds half a character: a surrogate without its partner (`PROTOCOL.md` §7). */
     fun hasLoneSurrogate(text: String): Boolean {
         var index = 0
@@ -78,23 +72,4 @@ object Editing {
         text: String,
         change: TextChange,
     ): String = text.substring(0, change.start) + change.text + text.substring(maxOf(change.end, change.start))
-
-    /**
-     * Where [offset] of a text lands after [change] was applied to it: before the change it stays, after
-     * it shifts, inside a replaced range it moves to the range's end.
-     */
-    fun mapOffset(
-        offset: Int,
-        change: TextChange,
-    ): Int =
-        when {
-            offset <= change.start -> offset
-            offset >= change.end -> offset + change.text.length - (change.end - change.start)
-            else -> change.start + change.text.length
-        }
-
-    fun matchesReplica(
-        bufferText: CharSequence,
-        crdtText: String,
-    ): Boolean = toCrdt(bufferText.toString()) == crdtText
 }

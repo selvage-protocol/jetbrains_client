@@ -80,6 +80,10 @@ sealed interface Payload {
     companion object {
         const val MAX_PATH_BYTES = 4096
 
+        /** The listing ceiling both ends hold to (`limits.json`'s `listing_paths`, `listing_path_bytes_total`). */
+        const val MAX_LISTING_PATHS = 100_000
+        const val MAX_LISTING_BYTES = 4L * 1024 * 1024
+
         /** A path a receiver will carry: `PROTOCOL.md` §5's rule, applied by dropping the path. */
         fun usablePath(path: String): Boolean =
             path.isNotBlank() && path.none { Character.getType(it) == Character.CONTROL.toInt() } &&
