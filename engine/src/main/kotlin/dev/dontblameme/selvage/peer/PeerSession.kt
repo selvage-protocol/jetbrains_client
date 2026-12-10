@@ -880,8 +880,8 @@ class PeerSession(
         if (speculative) beginSpeculation()
         val update =
             editLocally(path) { handle ->
-                if (index < 0 || length < 0 || index + length > handle.length) {
-                    throw IndexOutOfBoundsException("there is no range $index..${index + length} in \"$path\"")
+                if (index < 0 || length < 0 || length > handle.length - index) {
+                    throw IndexOutOfBoundsException("there is no range $index..${index.toLong() + length} in \"$path\"")
                 }
                 handle.delete(index, length)
             }

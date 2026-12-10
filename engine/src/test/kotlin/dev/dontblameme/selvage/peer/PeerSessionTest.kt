@@ -576,6 +576,24 @@ class PeerSessionTest {
     }
 
     @Test
+    fun `a reseated guest still answers a newcomer with the held state while the host is away`() {
+        val room = Room()
+        val guest = room.join("p-guest")
+        room.settle()
+        room.leave("p-host")
+        guest.detach()
+        guest.reseat("p-guest-2", listOf("p-guest-2"), guest.awarenessClientId)
+        room.seats.remove("p-guest")
+        room.seats["p-guest-2"] = guest
+        val newcomer = room.join("p-new")
+        room.settle()
+        // The held state frame is sealed under the room frame key, not the dead connection
+        // key, so the re-seat keeps it: the newcomer learns the listing from the republish
+        // even though no host is present to publish a fresh state.
+        assertEquals(listOf("README.md", "src/main.rs"), newcomer.listing)
+    }
+
+    @Test
     fun `a reconnect keeps the carets of the peers it saw`() {
         val room = Room()
         val guest = room.join("p-guest")

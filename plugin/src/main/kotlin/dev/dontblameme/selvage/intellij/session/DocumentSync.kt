@@ -312,7 +312,25 @@ class DocumentSync(
     private fun changed(
         entry: Bound,
         event: DocumentEvent,
+        captured: Pair<String, String>? = null,
     ) {
+        // The listener can fire on the thread that made the change, not only the EDT, and
+        // everything below mutates `Bound` state the EDT's syncs read. Off the EDT, capture
+        // the event's before/after window now and hand it over whole: rebuilding `before`
+        // from the live document when the runnable runs would read whatever text several
+        // later changes left, and the echo guard would call the divergence the person's own.
+        val app = ApplicationManager.getApplication()
+        if (!app.isDispatchThread) {
+            val afterNow = entry.document.text
+            val beforeNow =
+                afterNow.substring(0, event.offset) + event.oldFragment +
+                    afterNow.substring(event.offset + event.newLength)
+            app.invokeLater({ changed(entry, event, beforeNow to afterNow) }, ModalityState.nonModal())
+            return
+        }
+        // A deferred event can outlive its binding: unbind or dispose between queueing and
+        // running must not let it publish for a released path.
+        if (captured != null && (disposed || bound[entry.path] !== entry)) return
         if (echoGuard && entry.applying > 0) return
         if (viewer) {
             scheduleSync(entry)
@@ -320,9 +338,11 @@ class DocumentSync(
         }
         reports.localEdit(entry.path)
         moveSave(entry)
-        val after = entry.document.text
+        val after = captured?.second ?: entry.document.text
         val before =
-            after.substring(0, event.offset) + event.oldFragment + after.substring(event.offset + event.newLength)
+            captured?.first
+                ?: after.substring(0, event.offset) + event.oldFragment +
+                after.substring(event.offset + event.newLength)
         if (echoGuard && entry.editor.text != before) {
             entry.invalid = true
             scheduleSync(entry)
@@ -532,6 +552,17 @@ class DocumentSync(
         target: String,
         changes: List<TextChange>?,
     ): Boolean {
+        // A room text past the file bound is not landed or saved: two peers under the bound
+        // can merge past it, and writing it would put this client over the bound it enforces
+        // on its own edits. Reported once, like the outbound refusal, and left standing.
+        if (Grant.overFileBound(target)) {
+            if (entry.refused != target) {
+                entry.refused = target
+                reports.overBound(entry.path)
+            }
+            entry.shadow = entry.document.text
+            return false
+        }
         entry.shadow = target
         val landed = if (changes == null) bring(entry, target) else edit(entry, changes)
         if (landed) {

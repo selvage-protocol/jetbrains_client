@@ -87,7 +87,7 @@ class YText internal constructor(
         length: Int,
         origin: Any? = null,
     ) {
-        if (index < 0 || length < 0 || index + length > this.length) {
+        if (index < 0 || length < 0 || length > this.length - index) {
             throw IndexOutOfBoundsException("delete $length at $index in a text of length ${this.length}")
         }
         if (length == 0) return

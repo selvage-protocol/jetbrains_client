@@ -202,8 +202,8 @@ class HostProducer(
     ): ByteArray = Frames.seal(roomId, frameKey, kind, ++hostCounter, host, plaintext)
 
     companion object {
-        const val MAX_LISTING_PATHS = 100_000
-        const val MAX_LISTING_BYTES = 4L * 1024 * 1024
+        const val MAX_LISTING_PATHS = dev.dontblameme.selvage.sealed.Payload.MAX_LISTING_PATHS
+        const val MAX_LISTING_BYTES = dev.dontblameme.selvage.sealed.Payload.MAX_LISTING_BYTES
 
         /** How many frames one room key may seal before the room must end (§6.2). */
         const val FRAME_BUDGET = 1L shl 31

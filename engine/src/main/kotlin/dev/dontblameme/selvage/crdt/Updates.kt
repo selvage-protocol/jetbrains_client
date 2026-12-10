@@ -5,6 +5,18 @@ package dev.dontblameme.selvage.crdt
  * vector, and merging and diffing updates without a document. Each follows yjs 13.x.
  */
 object Updates {
+    /**
+     * The most retained pending state, structs and delete sets together.
+     *
+     * Pending state is re-asked for by the state vector: a struct not integrated is absent
+     * from it, so the next sync diff carries it again, and a pending delete set's targets are
+     * absent for the same reason. Retaining past one maximal inbound message instead grows
+     * without bound on legal updates naming clocks the document never reaches, and the
+     * retained bytes are re-emitted in every full state, until the replica can no longer
+     * answer a sync request inside the transport bound at all.
+     */
+    const val MAX_PENDING_BYTES = 16 * 1024 * 1024
+
     /** Applies [update]; what cannot be integrated yet is kept pending until its dependencies arrive. */
     fun applyUpdate(
         doc: Doc,
@@ -55,6 +67,13 @@ object Updates {
                 if (dsRest != null && dsRest2 != null) mergeUpdates(listOf(dsRest, dsRest2)) else dsRest ?: dsRest2
         } else {
             store.pendingDs = dsRest
+        }
+        val pendingBytes =
+            (store.pendingStructs?.update?.size ?: 0) + (store.pendingDs?.size ?: 0)
+        if (pendingBytes > MAX_PENDING_BYTES) {
+            store.pendingStructs = null
+            store.pendingDs = null
+            retry = false
         }
         if (retry) {
             val retryUpdate = store.pendingStructs!!.update
