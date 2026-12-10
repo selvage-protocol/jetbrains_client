@@ -1,16 +1,9 @@
 package dev.dontblameme.selvage.engine
 
-import dev.dontblameme.selvage.crdt.Json
+import dev.dontblameme.selvage.crdt.NodeLineDriver
 import dev.dontblameme.selvage.crdt.TestPaths
 import dev.dontblameme.selvage.crdt.YAny
-import java.io.BufferedReader
 import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import kotlin.test.fail
 
 /**
@@ -19,63 +12,18 @@ import kotlin.test.fail
  * for at most [REPLY_TIMEOUT_S] seconds, and [close] ends the process within [EXIT_TIMEOUT_S]
  * seconds, forcibly if it has to.
  */
-class TsPeer : AutoCloseable {
-    private val process: Process
-    private val stdin: OutputStreamWriter
-    private val replies = LinkedBlockingQueue<String>()
-    private val stderr = StringBuffer()
-
-    init {
-        val driver = File(TestPaths.workspaceRoot, "engine/src/test/node/ts-peer.mjs")
-        check(driver.isFile) { "the TypeScript driver is missing: $driver" }
-        process =
-            ProcessBuilder(TestPaths.node, driver.absolutePath, vscodeClient.absolutePath)
-                .directory(TestPaths.workspaceRoot)
-                .start()
-        stdin = OutputStreamWriter(process.outputStream, Charsets.UTF_8)
-        pump("ts-peer-stdout", process.inputStream) { replies.put(it) }
-        pump("ts-peer-stderr", process.errorStream) { stderr.append(it).append('\n') }
-    }
-
-    private fun pump(
-        name: String,
-        stream: InputStream,
-        sink: (String) -> Unit,
+class TsPeer :
+    NodeLineDriver(
+        "the TypeScript peer",
+        File(TestPaths.workspaceRoot, "engine/src/test/node/ts-peer.mjs")
+            .also { check(it.isFile) { "the TypeScript driver is missing: $it" } },
+        vscodeClient.absolutePath,
     ) {
-        Thread({
-            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).useLines { lines -> lines.forEach(sink) }
-        }, name).apply {
-            isDaemon = true
-            start()
-        }
-    }
-
     /** Sends one request and returns the reply; fails the test on a refusal or a timeout. */
     fun call(
         op: String,
         vararg args: Pair<String, YAny>,
-    ): YAny.Obj {
-        val request = YAny.Obj.of(listOf("op" to YAny.Str(op)) + args)
-        val line = Json.stringify(request) ?: fail("cannot write $request")
-        try {
-            stdin.write(line)
-            stdin.write("\n")
-            stdin.flush()
-        } catch (e: IOException) {
-            fail("the TypeScript peer took no $op (alive: ${process.isAlive}): $e; stderr:\n$stderr")
-        }
-        val reply =
-            replies.poll(REPLY_TIMEOUT_S, TimeUnit.SECONDS)
-                ?: fail(
-                    "the TypeScript peer gave no reply to $op in ${REPLY_TIMEOUT_S}s " +
-                        "(alive: ${process.isAlive}); stderr:\n$stderr",
-                )
-        val parsed = Json.parse(reply) as? YAny.Obj ?: fail("the TypeScript peer answered $op with $reply")
-        if (parsed["ok"] != YAny.Bool(true)) {
-            fail("the TypeScript peer refused $op: ${parsed.str("error")}\nrequest: $line\nstderr:\n$stderr")
-        }
-        return parsed
-    }
+    ): YAny.Obj = callRaw(op, YAny.Obj.of(listOf("op" to YAny.Str(op)) + args))
 
     override fun close() {
         if (process.isAlive) {
@@ -84,17 +32,10 @@ class TsPeer : AutoCloseable {
                 stdin.flush()
             }
         }
-        runCatching { stdin.close() }
-        if (!process.waitFor(EXIT_TIMEOUT_S, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            process.waitFor(EXIT_TIMEOUT_S, TimeUnit.SECONDS)
-        }
+        super.close()
     }
 
     companion object {
-        const val REPLY_TIMEOUT_S = 30L
-        const val EXIT_TIMEOUT_S = 10L
-
         /** What the driver imports from the checkout's `node_modules`. */
         private val PACKAGES = listOf("ws", "yjs", "y-protocols", "lib0")
 

@@ -153,19 +153,11 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         }
     }
 
-    private fun eventually(
+    private fun eventuallySaid(
         what: String,
         timeoutMs: Long = 10_000,
         condition: () -> Boolean,
-    ) {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (true) {
-            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-            if (condition()) return
-            if (System.nanoTime() > deadline) fail("not within $timeoutMs ms: $what; said: ${said.sentences()}")
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10))
-        }
-    }
+    ) = eventually(what, timeoutMs, observed = { "said: ${said.sentences()}" }, condition = condition)
 
     private fun openInEditor(path: Path): Editor {
         val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)!!
@@ -181,9 +173,12 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         service.host(project)
         val session = service.current ?: throw AssertionError("no session after hosting; said: ${said.sentences()}")
         val guest = SelvageSession.join(session.invite()!!, options("Bob")).also { engines.add(it) }
-        eventually("the guest is committed", timeoutMs = roundTripMs) { guest.ownRole() == Role.GUEST }
-        eventually("the guest has the listing", timeoutMs = roundTripMs) { guest.listing() == listOf("README.md") }
-        eventually("the host has attributed the guest", timeoutMs = roundTripMs) { session.participants().size == 1 }
+        eventuallySaid("the guest is committed", timeoutMs = roundTripMs) { guest.ownRole() == Role.GUEST }
+        eventuallySaid("the guest has the listing", timeoutMs = roundTripMs) { guest.listing() == listOf("README.md") }
+        eventuallySaid(
+            "the host has attributed the guest",
+            timeoutMs = roundTripMs,
+        ) { session.participants().size == 1 }
         return session to guest
     }
 
@@ -265,9 +260,9 @@ class LiveSessionTest : HeavyPlatformTestCase() {
                 .also { engines.add(it) }
         service.join(project, host.invite!!)
         val session = service.current ?: throw AssertionError("no session after joining; said: ${said.sentences()}")
-        eventually("the guest is committed", timeoutMs = roundTripMs) { session.engine.ownRole() == Role.GUEST }
-        eventually("the room's listing is in", timeoutMs = roundTripMs) { session.listed() == listOf("README.md") }
-        eventually("the mirror holds the file") { Files.isRegularFile(session.mirror!!.root.resolve("README.md")) }
+        eventuallySaid("the guest is committed", timeoutMs = roundTripMs) { session.engine.ownRole() == Role.GUEST }
+        eventuallySaid("the room's listing is in", timeoutMs = roundTripMs) { session.listed() == listOf("README.md") }
+        eventuallySaid("the mirror holds the file") { Files.isRegularFile(session.mirror!!.root.resolve("README.md")) }
         return host to session
     }
 
@@ -281,7 +276,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         val (session, guest) = hostWithOneFile()
         guest.open("README.md")
         // The host serves a path a guest holds even though no editor of this window holds it.
-        eventually("the host's replica holds the text the guest's hold was served", timeoutMs = roundTripMs) {
+        eventuallySaid("the host's replica holds the text the guest's hold was served", timeoutMs = roundTripMs) {
             session.engine.text("README.md") == "hello\n"
         }
         // The host's replica holds the text before the guest's does, by exactly the hop that
@@ -290,13 +285,13 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         // path with no selection at all (§8.1), which §8.2's renewal republishes as it stands. The
         // wait below could then never pass, however long it were given, so the cursor is set in a
         // replica that holds the text.
-        eventually("the guest's replica holds the text", timeoutMs = roundTripMs) {
+        eventuallySaid("the guest's replica holds the text", timeoutMs = roundTripMs) {
             guest.text("README.md") == "hello\n"
         }
         assertFalse("the file is not bound in this window yet", session.sync.isBound("README.md"))
 
         guest.setCursor("README.md", Selection(1, 4))
-        eventually("the guest's selection resolves in the host's engine", timeoutMs = roundTripMs) {
+        eventuallySaid("the guest's selection resolves in the host's engine", timeoutMs = roundTripMs) {
             session.engine.cursors().any {
                 it.clientId == guest.awarenessClientId() && it.selection == Selection(1, 4)
             }
@@ -307,7 +302,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         )
 
         openInEditor(Path.of(project.basePath!!).resolve("README.md"))
-        eventually("the open document is bound") { session.sync.isBound("README.md") }
+        eventuallySaid("the open document is bound") { session.sync.isBound("README.md") }
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertEquals(
@@ -324,15 +319,15 @@ class LiveSessionTest : HeavyPlatformTestCase() {
     fun testASelectionThatArrivesAfterTheDocumentBindsIsDrawnOnTheFirstPresence() {
         val (session, guest) = hostWithOneFile()
         openInEditor(Path.of(project.basePath!!).resolve("README.md"))
-        eventually("the open document is bound") { session.sync.isBound("README.md") }
-        eventually("the host's replica holds the text of its own file") {
+        eventuallySaid("the open document is bound") { session.sync.isBound("README.md") }
+        eventuallySaid("the host's replica holds the text of its own file") {
             session.engine.text("README.md") == "hello\n"
         }
 
         guest.open("README.md")
-        eventually("the guest holds the text", timeoutMs = roundTripMs) { guest.text("README.md") == "hello\n" }
+        eventuallySaid("the guest holds the text", timeoutMs = roundTripMs) { guest.text("README.md") == "hello\n" }
         guest.setCursor("README.md", Selection(1, 4))
-        eventually("the first presence draws the selection", timeoutMs = roundTripMs) {
+        eventuallySaid("the first presence draws the selection", timeoutMs = roundTripMs) {
             session.presence.lastDrawn["README.md"]?.any { it.anchor == 1 && it.head == 4 } == true
         }
     }
@@ -341,17 +336,17 @@ class LiveSessionTest : HeavyPlatformTestCase() {
     fun testASelectionInAnAlreadyBoundDocumentIsDrawnOnTheFirstPresence() {
         val (session, guest) = hostWithOneFile()
         openInEditor(Path.of(project.basePath!!).resolve("README.md"))
-        eventually("the open document is bound") { session.sync.isBound("README.md") }
+        eventuallySaid("the open document is bound") { session.sync.isBound("README.md") }
 
         guest.open("README.md")
-        eventually("the guest holds the text", timeoutMs = roundTripMs) { guest.text("README.md") == "hello\n" }
+        eventuallySaid("the guest holds the text", timeoutMs = roundTripMs) { guest.text("README.md") == "hello\n" }
         guest.setCursor("README.md", Selection(1, 4))
-        eventually("the first presence draws the selection", timeoutMs = roundTripMs) {
+        eventuallySaid("the first presence draws the selection", timeoutMs = roundTripMs) {
             session.presence.lastDrawn["README.md"]?.any { it.anchor == 1 && it.head == 4 } == true
         }
         // A linewise range over one line is the shape the report pressed `shift+v` for.
         guest.setCursor("README.md", Selection(0, 5))
-        eventually("a later move is still drawn", timeoutMs = roundTripMs) {
+        eventuallySaid("a later move is still drawn", timeoutMs = roundTripMs) {
             session.presence.lastDrawn["README.md"]?.any { it.anchor == 0 && it.head == 5 } == true
         }
     }
@@ -374,12 +369,12 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         // A user opens the room's document. Its mirror copy is empty, so the window binds it at once
         // and holds the path; the room's text is a later frame.
         val editor = session.openRoomPath("README.md") ?: throw AssertionError("the room's document did not open")
-        eventually("the document is bound") { session.sync.isBound("README.md") }
+        eventuallySaid("the document is bound") { session.sync.isBound("README.md") }
         assertFalse("the replica holds no text for it yet", guest.has("README.md"))
 
         // The caret is where the user leaves it, published while the replica cannot anchor it.
         editor.caretModel.moveToOffset(0)
-        eventually("the host holds the path with no selection", timeoutMs = roundTripMs) {
+        eventuallySaid("the host holds the path with no selection", timeoutMs = roundTripMs) {
             host.cursors().any {
                 it.clientId == guest.awarenessClientId() && it.path == "README.md" && it.selection == null
             }
@@ -388,7 +383,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         // The room's text arrives.
         held.release()
 
-        eventually("the host holds the caret when the text arrives", timeoutMs = roundTripMs) {
+        eventuallySaid("the host holds the caret when the text arrives", timeoutMs = roundTripMs) {
             host.cursors().any {
                 it.clientId == guest.awarenessClientId() && it.path == "README.md" && it.selection == Selection(0, 0)
             }
@@ -415,33 +410,33 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         )
 
         val guest = SelvageSession.join(invite, options("Bob")).also { engines.add(it) }
-        eventually("the guest is committed") { guest.ownRole() == Role.GUEST }
-        eventually("the guest has the listing") { guest.listing() == listOf("README.md", "src/main.kt") }
+        eventuallySaid("the guest is committed") { guest.ownRole() == Role.GUEST }
+        eventuallySaid("the guest has the listing") { guest.listing() == listOf("README.md", "src/main.kt") }
 
         guest.open("README.md")
-        eventually("the host serves README.md from its folder") { guest.text("README.md") == "hello\n" }
+        eventuallySaid("the host serves README.md from its folder") { guest.text("README.md") == "hello\n" }
 
         val editor = openInEditor(root.resolve("README.md"))
-        eventually("the open document is bound") { session.sync.isBound("README.md") }
+        eventuallySaid("the open document is bound") { session.sync.isBound("README.md") }
         WriteCommandAction.runWriteCommandAction(project) { editor.document.insertString(5, ", world") }
-        eventually("the host's keystroke reaches the guest") { guest.text("README.md") == "hello, world\n" }
+        eventuallySaid("the host's keystroke reaches the guest") { guest.text("README.md") == "hello, world\n" }
 
         guest.insert("README.md", 0, "> ")
-        eventually("the guest's edit reaches the host's editor") { editor.document.text == "> hello, world\n" }
-        eventually("and is not echoed back") { guest.text("README.md") == "> hello, world\n" }
+        eventuallySaid("the guest's edit reaches the host's editor") { editor.document.text == "> hello, world\n" }
+        eventuallySaid("and is not echoed back") { guest.text("README.md") == "> hello, world\n" }
 
         guest.setCursor("README.md", Selection(2, 7))
-        eventually("the guest's selection is drawn in the host's editor") {
+        eventuallySaid("the guest's selection is drawn in the host's editor") {
             session.presence.lastDrawn["README.md"]?.any { it.anchor == 2 && it.head == 7 && it.label == "Bob" } == true
         }
         editor.caretModel.moveToOffset(4)
         session.flushPresence()
-        eventually("the host's caret reaches the guest") {
+        eventuallySaid("the host's caret reaches the guest") {
             guest.cursors().any { it.path == "README.md" && it.selection == Selection(4, 4) }
         }
 
         guest.rename("Robert").get(5, TimeUnit.SECONDS)
-        eventually("the rename reaches the people list") {
+        eventuallySaid("the rename reaches the people list") {
             session.rows().any {
                 it.label == "Robert" &&
                     it.path == "README.md"
@@ -453,16 +448,16 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         session.follow(guestId)
         assertEquals(Say.following("Robert"), session.followLabel())
         guest.setCursor("README.md", Selection(9, 9))
-        eventually("the follow moves the host's caret with the guest") { editor.caretModel.offset == 9 }
+        eventuallySaid("the follow moves the host's caret with the guest") { editor.caretModel.offset == 9 }
         WriteCommandAction.runWriteCommandAction(project) { editor.document.insertString(0, "#") }
-        eventually("typing ends the follow") { said.sentences().contains(Words.followEndedByTyping("Robert")) }
+        eventuallySaid("typing ends the follow") { said.sentences().contains(Words.followEndedByTyping("Robert")) }
         assertNull(session.followLabel())
-        eventually("the keystroke still reaches the guest") { guest.text("README.md") == "#> hello, world\n" }
+        eventuallySaid("the keystroke still reaches the guest") { guest.text("README.md") == "#> hello, world\n" }
 
         session.follow(guestId)
-        eventually("the follow lands") { editor.caretModel.offset == 9 || editor.caretModel.offset == 10 }
+        eventuallySaid("the follow lands") { editor.caretModel.offset == 9 || editor.caretModel.offset == 10 }
         editor.caretModel.moveToOffset(1)
-        eventually("moving ends the follow") { said.sentences().contains(Words.followEndedByMoving("Robert")) }
+        eventuallySaid("moving ends the follow") { said.sentences().contains(Words.followEndedByMoving("Robert")) }
 
         service.copyInvite(project)
         if (said
@@ -480,10 +475,10 @@ class LiveSessionTest : HeavyPlatformTestCase() {
 
         session.follow(guestId)
         guest.leave()
-        eventually(
+        eventuallySaid(
             "the guest leaving ends the follow",
         ) { said.sentences().contains(Words.followEndedByLeaving("Robert")) }
-        eventually("the guest is gone from the list") { session.rows().size == 1 }
+        eventuallySaid("the guest is gone from the list") { session.rows().size == 1 }
 
         prompts.confirms.add(true)
         service.leave(project)
@@ -509,13 +504,13 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         val session = service.current ?: throw AssertionError("no session after joining; said: ${said.sentences()}")
         assertFalse(session.isHost)
         val mirror = session.mirror!!
-        eventually("the joined notice") { said.sentences().any { it.startsWith("Selvage: joined the room") } }
-        eventually("the mirror holds the listing") { Files.isRegularFile(mirror.root.resolve("src/main.kt")) }
-        eventually("the host is named") { session.statusText() == Words.guestIdentity("Grace") }
+        eventuallySaid("the joined notice") { said.sentences().any { it.startsWith("Selvage: joined the room") } }
+        eventuallySaid("the mirror holds the listing") { Files.isRegularFile(mirror.root.resolve("src/main.kt")) }
+        eventuallySaid("the host is named") { session.statusText() == Words.guestIdentity("Grace") }
 
         prompts.choices.add(0)
         service.openDocument(project)
-        eventually("the room's text fills the opened mirror file") {
+        eventuallySaid("the room's text fills the opened mirror file") {
             FileEditorManager
                 .getInstance(project)
                 .selectedTextEditor
@@ -524,14 +519,14 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         }
         val editor = FileEditorManager.getInstance(project).selectedTextEditor!!
         WriteCommandAction.runWriteCommandAction(project) { editor.document.insertString(0, "# ") }
-        eventually("the guest's keystroke reaches the host") { host.text("README.md") == "# hello\n" }
+        eventuallySaid("the guest's keystroke reaches the host") { host.text("README.md") == "# hello\n" }
 
         host.leave()
-        eventually("the host's absence is said") {
+        eventuallySaid("the host's absence is said") {
             said.sentences().any { it.startsWith("Grace left the session. The room disconnects in ") }
         }
         assertTrue(session.statusText(), session.statusText().startsWith("Grace left the session · Disconnecting in "))
-        eventually("the window closes the session", timeoutMs = expire + 8_000) { service.current == null }
+        eventuallySaid("the window closes the session", timeoutMs = expire + 8_000) { service.current == null }
         val sentence = Words.roomGoneSentence(Words.endingReason(dev.dontblameme.selvage.peer.Ending.HOST_AWAY))
         assertEquals(Say.copyKept(sentence, mirror.root.toString()), said.last().sentence)
         assertTrue("the copy is kept", Files.isRegularFile(mirror.root.resolve("README.md")))
@@ -546,23 +541,23 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         val session = service.current ?: throw AssertionError("no session; said: ${said.sentences()}")
         val bob = SelvageSession.join(session.invite()!!, options("Bob")).also { engines.add(it) }
         val carol = SelvageSession.join(session.invite()!!, options("Carol")).also { engines.add(it) }
-        eventually("both guests are in") { session.participants().size == 2 }
+        eventuallySaid("both guests are in") { session.participants().size == 2 }
         bob.open("README.md")
         carol.open("README.md")
-        eventually("both have the text") {
+        eventuallySaid("both have the text") {
             bob.text("README.md") == "hello, world\n" && carol.text("README.md") == "hello, world\n"
         }
         val editor = openInEditor(readme)
-        eventually("the open document is bound") { session.sync.isBound("README.md") }
+        eventuallySaid("the open document is bound") { session.sync.isBound("README.md") }
         bob.setCursor("README.md", Selection(1, 1))
         session.follow(bob.seat!!)
-        eventually("the follow lands") { editor.caretModel.offset == 1 }
+        eventuallySaid("the follow lands") { editor.caretModel.offset == 1 }
 
         // The file can no longer be read: a follow that read it to decide would refuse to land.
         Files.setPosixFilePermissions(readme, emptySet())
         try {
             bob.setCursor("README.md", Selection(5, 5))
-            eventually("the follow moves with the guest") { editor.caretModel.offset == 5 }
+            eventuallySaid("the follow moves with the guest") { editor.caretModel.offset == 5 }
         } finally {
             Files.setPosixFilePermissions(
                 readme,
@@ -578,15 +573,15 @@ class LiveSessionTest : HeavyPlatformTestCase() {
                     session.peopleIn(FileDocumentManager.getInstance().getFile(editor.document)!!).map { it.label }
                 }
             }
-        eventually("the badge is read off the event thread") { badge.isDone }
+        eventuallySaid("the badge is read off the event thread") { badge.isDone }
         assertEquals("the badge names who is in the file", listOf("Bob"), badge.get())
 
         val refusal = Say.couldNotOpen("missing.txt", "the path is not one this window shares")
         bob.setCursor("missing.txt")
-        eventually("the refusal is said") { said.sentences().contains(refusal) }
+        eventuallySaid("the refusal is said") { said.sentences().contains(refusal) }
         for (offset in 1..3) {
             carol.setCursor("README.md", Selection(offset, offset))
-            eventually("the other guest's caret reaches the host") {
+            eventuallySaid("the other guest's caret reaches the host") {
                 session.engine.cursors().any {
                     it.clientId == carol.awarenessClientId() && it.selection == Selection(offset, offset)
                 }
@@ -608,7 +603,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         val listing = AtomicReference(listOf("README.md"))
         val host = hostEngine("Grace", listing, mapOf("README.md" to "hello\n", "b.txt" to ""))
         val guest = SelvageSession.join(host.invite!!, options("Bob")).also { engines.add(it) }
-        eventually("the guest has the listing") { guest.listing() == listOf("README.md") }
+        eventuallySaid("the guest has the listing") { guest.listing() == listOf("README.md") }
         val moved = listOf("README.md", "b.txt")
         val heard = CopyOnWriteArrayList<List<String>>()
         guest.addListener { if (it is dev.dontblameme.selvage.engine.SessionEvent.Listing) heard.add(it.paths) }
@@ -631,8 +626,8 @@ class LiveSessionTest : HeavyPlatformTestCase() {
                 RoomSession.stateRead = null
             }
         try {
-            eventually("the moved listing reaches the window") { session.listed() == moved }
-            eventually("and the mirror") { Files.isRegularFile(mirror.root.resolve("b.txt")) }
+            eventuallySaid("the moved listing reaches the window") { session.listed() == moved }
+            eventuallySaid("and the mirror") { Files.isRegularFile(mirror.root.resolve("b.txt")) }
         } finally {
             session.end()
         }
@@ -641,19 +636,19 @@ class LiveSessionTest : HeavyPlatformTestCase() {
     fun testAViewersDocumentsAreReadOnlyAndTheRoomStillReachesThem() {
         val host = hostEngine("Grace", AtomicReference(listOf("README.md")), mapOf("README.md" to "hello\n"))
         val viewer = SelvageSession.join(host.invite!!, options("Vic"), Role.VIEWER)
-        eventually("the viewer is committed") { viewer.ownRole() == Role.VIEWER }
-        eventually("the viewer has the listing") { viewer.listing() == listOf("README.md") }
+        eventuallySaid("the viewer is committed") { viewer.ownRole() == Role.VIEWER }
+        eventuallySaid("the viewer has the listing") { viewer.listing() == listOf("README.md") }
         val mirror = Mirror.mint(scratch.resolve("viewer"), "room").also { it.materialise(viewer.listing()) }
         val session = RoomSession(viewer, project, null, mirror, joinedWith = host.invite)
         try {
-            eventually("the role is said once, at warning") {
+            eventuallySaid("the role is said once, at warning") {
                 said.all.any { it.level == Notifier.Level.WARNING && it.sentence == Say.viewerReadOnly() }
             }
             val editor = session.openRoomPath("README.md")!!
-            eventually("the room's text fills the viewer's document") { editor.document.text == "hello\n" }
+            eventuallySaid("the room's text fills the viewer's document") { editor.document.text == "hello\n" }
             assertFalse("a viewer's document refuses a keystroke", editor.document.isWritable)
             host.insert("README.md", 5, "!")
-            eventually("the host's edit reaches the read-only document") { editor.document.text == "hello!\n" }
+            eventuallySaid("the host's edit reaches the read-only document") { editor.document.text == "hello!\n" }
             assertFalse("and it stays read-only", editor.document.isWritable)
             assertEquals(1, said.sentences().count { it == Say.viewerReadOnly() })
             assertFalse(said.sentences().toString(), said.sentences().any { it.contains("would not apply") })
@@ -674,21 +669,21 @@ class LiveSessionTest : HeavyPlatformTestCase() {
             service.join(project, host.invite!!)
             val session = service.current ?: throw AssertionError("no session; said: ${said.sentences()}")
             val mirror = session.mirror!!
-            eventually("the one file the mirror could not write is said") {
+            eventuallySaid("the one file the mirror could not write is said") {
                 said.sentences().contains(Say.mirrorWriteFailedOne("x/y.txt"))
             }
 
             service.fetch(project, "README.md")
-            eventually("the fetch lands") { said.sentences().contains(Say.fetched()) }
+            eventuallySaid("the fetch lands") { said.sentences().contains(Say.fetched()) }
             assertEquals("the wait was shown while it lasted", listOf(Say.fetching("README.md")), progress)
-            eventually(
+            eventuallySaid(
                 "the fetched text is on disk",
             ) { Files.readString(mirror.root.resolve("README.md")) == "hello\n" }
 
             listing.set(listOf("README.md", "x", "x/y.txt", "z", "z/w.txt"))
             host.listingChanged()
-            eventually("the guest's listing loses gone.txt") { !session.listed().contains("gone.txt") }
-            eventually("both refused files are counted") {
+            eventuallySaid("the guest's listing loses gone.txt") { !session.listed().contains("gone.txt") }
+            eventuallySaid("both refused files are counted") {
                 said.sentences().contains(Say.mirrorWriteFailed("2", "x/y.txt"))
             }
             service.fetch(project, "gone.txt")
@@ -698,7 +693,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
             val extra = mirror.root.resolve("extra.txt")
             Files.writeString(extra, "mine\n")
             val editor = openInEditor(extra)
-            eventually("opening a file the room does not list is said") {
+            eventuallySaid("opening a file the room does not list is said") {
                 said.sentences().contains(Say.unlistedOpened("extra.txt"))
             }
             repeat(2) { round ->
@@ -723,19 +718,19 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         service.join(project, host.invite!!)
         val session = service.current ?: throw AssertionError("no session; said: ${said.sentences()}")
         val mirror = session.mirror!!
-        eventually("the mirror holds a.txt") { Files.isRegularFile(mirror.root.resolve("a.txt")) }
+        eventuallySaid("the mirror holds a.txt") { Files.isRegularFile(mirror.root.resolve("a.txt")) }
         val editor = session.openRoomPath("a.txt")!!
-        eventually("the room's text fills a.txt") { editor.document.text == "alpha\n" }
+        eventuallySaid("the room's text fills a.txt") { editor.document.text == "alpha\n" }
         WriteCommandAction.runWriteCommandAction(project) { editor.document.insertString(0, "mine ") }
-        eventually("the keystroke reaches the host") { host.text("a.txt") == "mine alpha\n" }
+        eventuallySaid("the keystroke reaches the host") { host.text("a.txt") == "mine alpha\n" }
         assertTrue(FileDocumentManager.getInstance().isDocumentUnsaved(editor.document))
 
         listing.set(listOf("b.txt"))
         host.listingChanged()
-        eventually("the kept copy is said") { said.sentences().contains(Say.leftListingKept("a.txt")) }
+        eventuallySaid("the kept copy is said") { said.sentences().contains(Say.leftListingKept("a.txt")) }
         listing.set(listOf("b.txt", "c.txt"))
         host.listingChanged()
-        eventually("the next listing is in the mirror") { Files.isRegularFile(mirror.root.resolve("c.txt")) }
+        eventuallySaid("the next listing is in the mirror") { Files.isRegularFile(mirror.root.resolve("c.txt")) }
         assertTrue("the kept copy is still on disk", Files.isRegularFile(mirror.root.resolve("a.txt")))
         val file = FileDocumentManager.getInstance().getFile(editor.document)!!
         assertTrue("and still open", FileEditorManager.getInstance(project).isFileOpen(file))
@@ -755,7 +750,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         val session = service.current ?: throw AssertionError("no session; said: ${said.sentences()}")
         val bob = SelvageSession.join(session.invite()!!, options("Bob")).also { engines.add(it) }
         val carol = SelvageSession.join(session.invite()!!, options("Carol")).also { engines.add(it) }
-        eventually("both guests are in the list") { session.participants().size == 2 }
+        eventuallySaid("both guests are in the list") { session.participants().size == 2 }
 
         prompts.holdNext = 1
         service.goToParticipant(project)
@@ -769,7 +764,7 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         assertEquals(3, everyone.rows.size)
 
         carol.leave()
-        eventually("a person who leaves is dropped from both open lists") {
+        eventuallySaid("a person who leaves is dropped from both open lists") {
             goTo.rows.size == 1 && everyone.rows.size == 2
         }
         assertFalse(everyone.rows.toString(), everyone.rows.any { it.startsWith("Carol") })
@@ -780,10 +775,10 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         assertEquals("Bob", menu.title)
         assertEquals("not in a file yet", menu.placeholder)
         bob.rename("Robert").get(5, TimeUnit.SECONDS)
-        eventually("the person's menu follows the rename") { menu.title == "Robert" }
+        eventuallySaid("the person's menu follows the rename") { menu.title == "Robert" }
 
         bob.leave()
-        eventually("the lists close when nobody is left to pick") { !menu.open && !goTo.open }
+        eventuallySaid("the lists close when nobody is left to pick") { !menu.open && !goTo.open }
         assertTrue("no list is left listening", session.pickers.isEmpty())
         prompts.confirms.add(true)
         service.leave(project)
@@ -907,11 +902,11 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         service.sessionOptions = { options(it, severable) }
         service.join(project, host.invite!!)
         val session = service.current ?: throw AssertionError("no session; said: ${said.sentences()}")
-        eventually("the host is named") { session.statusText() == Words.guestIdentity("Grace") }
-        eventually("the room's listing is in") { session.listed() == listOf("README.md") }
+        eventuallySaid("the host is named") { session.statusText() == Words.guestIdentity("Grace") }
+        eventuallySaid("the room's listing is in") { session.listed() == listOf("README.md") }
         prompts.choices.add(0)
         service.openDocument(project)
-        eventually("the room's text fills the mirror file") {
+        eventuallySaid("the room's text fills the mirror file") {
             FileEditorManager
                 .getInstance(project)
                 .selectedTextEditor
@@ -923,19 +918,19 @@ class LiveSessionTest : HeavyPlatformTestCase() {
         session.changed.add { rows.add(session.statusText() to session.statusTooltip()) }
 
         assertEquals("one socket was cut", 1, severable.sever())
-        eventually("the row says it is reconnecting") { rows.any { it.first == Say.RECONNECTING } }
+        eventuallySaid("the row says it is reconnecting") { rows.any { it.first == Say.RECONNECTING } }
         assertEquals(RoomSession.RECONNECTING_TOOLTIP, rows.first { it.first == Say.RECONNECTING }.second)
-        eventually("and then names the host again", timeoutMs = 20_000) {
+        eventuallySaid("and then names the host again", timeoutMs = 20_000) {
             session.statusText() == Words.guestIdentity("Grace") && !session.isReconnecting()
         }
         assertSame("the session survived the drop", session, service.current)
 
         host.insert("README.md", 0, "> ")
-        eventually("the host's edit reaches the re-seated guest") { editor.document.text == "> hello\n" }
+        eventuallySaid("the host's edit reaches the re-seated guest") { editor.document.text == "> hello\n" }
         WriteCommandAction.runWriteCommandAction(
             project,
         ) { editor.document.insertString(editor.document.textLength, "bye\n") }
-        eventually("the guest's keystroke reaches the host") { host.text("README.md") == "> hello\nbye\n" }
+        eventuallySaid("the guest's keystroke reaches the host") { host.text("README.md") == "> hello\nbye\n" }
         assertFalse(
             said.sentences().toString(),
             said.sentences().any { it.startsWith("Selvage: the connection ended") },
