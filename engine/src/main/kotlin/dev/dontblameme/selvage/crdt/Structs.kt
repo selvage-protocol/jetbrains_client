@@ -285,10 +285,13 @@ class Item(
             parent.map[parentSub!!] = this
             left?.delete(transaction)
         }
+        if (parentSub == null && r == null) parent.tail = this
         if (parentSub == null && countable && !deleted) parent.length += length
+        if (parentSub == null && content is ContentFormat) parent.hasFormatItems = true
         store.addStruct(this)
         content.integrate(transaction, this)
         transaction.addChangedType(parent, parentSub)
+        if (parentSub == null) transaction.touch(parent, this)
         if ((parent.item != null && parent.item!!.deleted) || (parentSub != null && right != null)) {
             // The parent is deleted, or this is not the current value of its key.
             delete(transaction)
@@ -325,6 +328,7 @@ class Item(
             if (right.keep) keep = true
             this.right = right.right
             this.right?.left = this
+            if (this.right == null && parentSub == null) parent?.let { it.tail = this }
             length += right.length
             return true
         }
@@ -338,6 +342,7 @@ class Item(
         deleted = true
         transaction.deleteSet.add(id.client, id.clock, length.toLong())
         transaction.addChangedType(parent, parentSub)
+        if (parentSub == null) transaction.touch(parent, this)
         content.delete(transaction)
     }
 
@@ -432,8 +437,21 @@ internal fun splitItem(
     if (leftItem.keep) rightItem.keep = true
     leftItem.redone?.let { rightItem.redone = ID(it.client, it.clock + diff) }
     // The left half keeps its right origin: changing it would break syncing.
+    val wasTail = leftItem.right == null
     leftItem.right = rightItem
     rightItem.right?.left = rightItem
+    if (wasTail && leftItem.parentSub == null) leftItem.parent?.let { it.tail = rightItem }
+    // A split of an item added or deleted here: its right half carries the same delta fate.
+    val touchedParent = leftItem.parent
+    if (touchedParent != null &&
+        leftItem.parentSub == null &&
+        transaction.touched[touchedParent]?.contains(leftItem) == true
+    ) {
+        transaction.touch(touchedParent, rightItem)
+    }
+    if (touchedParent != null && leftItem.parentSub == null) {
+        transaction.doc.touchSplitOff(transaction, touchedParent, leftItem, rightItem)
+    }
     transaction.mergeStructs.add(rightItem)
     if (rightItem.parentSub != null && rightItem.right == null) {
         rightItem.parent!!.map[rightItem.parentSub!!] = rightItem

@@ -85,6 +85,25 @@ class Doc(
     }
 
     /**
+     * Records [rightItem] in every pending transaction that touched [leftItem], other than
+     * [splitting] itself. A split made by an observer transaction runs before the pending
+     * transaction's delta is computed, so without this copy its bounded walk would stop at
+     * the truncated left half and lose the right half.
+     */
+    internal fun touchSplitOff(
+        splitting: Transaction,
+        parent: Branch,
+        leftItem: Item,
+        rightItem: Item,
+    ) {
+        for (pending in cleanups) {
+            if (pending !== splitting && pending.touched[parent]?.contains(leftItem) == true) {
+                pending.touch(parent, rightItem)
+            }
+        }
+    }
+
+    /**
      * Runs every queued transaction's cleanup, then empties the queue — however the walk ends. A
      * transaction left behind as the head would keep every later one from ever being `cleanups[0]`,
      * so its observers and update listeners would never run. The queue is emptied only at the end
@@ -247,6 +266,16 @@ class Transaction internal constructor(
         internal set
     internal val mergeStructs = ArrayList<Item>()
     internal val changed = LinkedHashMap<Branch, MutableSet<String?>>()
+
+    /** Sequence items integrated or deleted here, per branch: the range an observer delta must cover. */
+    internal val touched = HashMap<Branch, MutableSet<Item>>()
+
+    internal fun touch(
+        branch: Branch,
+        item: Item,
+    ) {
+        touched.getOrPut(branch) { HashSet() }.add(item)
+    }
 
     internal fun addChangedType(
         type: Branch,

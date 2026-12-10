@@ -316,6 +316,7 @@ class ContentType(
             item = item.right
         }
         type.start = null
+        type.tail = null
         for (last in type.map.values) {
             var entry: Item? = last
             while (entry != null) {

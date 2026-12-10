@@ -146,6 +146,11 @@ class YText internal constructor(
         transaction: Transaction,
         index: Int,
     ): Position {
+        // A position in the second half is cheaper to reach from the tail: same left and right
+        // items, no attributes to carry, and any miss falls back to the forward walk below.
+        if (!branch.hasFormatItems && index * 2 > branch.length) {
+            reversePosition(transaction, index)?.let { return it }
+        }
         val pos = Position(null, branch.start, 0, HashMap())
         var count = index
         while (pos.right != null && count > 0) {
@@ -165,6 +170,46 @@ class YText internal constructor(
             pos.right = right.right
         }
         return pos
+    }
+
+    /**
+     * The [findPosition] result reached from [Branch.tail], or null when the tail cannot be
+     * trusted to answer. The returned left and right items are the forward walk's: right is
+     * the first item after the visible item holding the last character before [index].
+     */
+    private fun reversePosition(
+        transaction: Transaction,
+        index: Int,
+    ): Position? {
+        val tail = branch.tail
+        if (tail == null) {
+            return if (branch.start == null) Position(null, null, index, HashMap()) else null
+        }
+        if (tail.right != null) return null
+        var remaining = branch.length - index
+        var item: Item? = tail
+        while (item != null) {
+            if (!item.deleted && item.countable) {
+                if (remaining == 0) return Position(item, item.right, index, HashMap())
+                if (remaining < item.length) {
+                    val offset = item.length - remaining
+                    doc.store.getItemCleanStart(transaction, ID(item.id.client, item.id.clock + offset))
+                    return Position(item, item.right, index, HashMap())
+                }
+                remaining -= item.length
+                if (remaining == 0) {
+                    var prev = item.left
+                    while (prev != null && (prev.deleted || !prev.countable)) prev = prev.left
+                    return if (prev == null) {
+                        Position(null, branch.start, index, HashMap())
+                    } else {
+                        Position(prev, prev.right, index, HashMap())
+                    }
+                }
+            }
+            item = item.left
+        }
+        return null
     }
 
     /** Moves past deleted items and formats that change nothing, as yjs does before inserting. */
@@ -198,10 +243,43 @@ class YText internal constructor(
             branch: Branch,
             transaction: Transaction,
         ): List<TextDelta> {
+            // The touched range, found from the tail: items before it are one retain counted
+            // from Branch.length, items after it are a trailing retain the walk below trims.
+            // Anything that does not add up falls back to walking the whole branch.
+            var first: Item? = null
+            var lastTouched: Item? = null
+            var prefixRetain = 0
+            val touched = transaction.touched[branch]
+            val tail = branch.tail
+            if (touched != null && touched.isNotEmpty() && tail != null && tail.right == null) {
+                var remainingTouched = touched.size
+                var visibleFromFirst = 0
+                var seen: Item? = tail
+                var found: Item? = null
+                var rightmost: Item? = null
+                while (seen != null) {
+                    if (seen.countable && !seen.deleted) visibleFromFirst += seen.length
+                    if (seen in touched) {
+                        if (rightmost == null) rightmost = seen
+                        remainingTouched--
+                        if (remainingTouched == 0) {
+                            found = seen
+                            break
+                        }
+                    }
+                    seen = seen.left
+                }
+                val prefix = branch.length - visibleFromFirst
+                if (found != null && prefix >= 0) {
+                    first = found
+                    lastTouched = rightmost
+                    prefixRetain = prefix
+                }
+            }
             val delta = ArrayList<TextDelta>()
-            var action: Char? = null
+            var action: Char? = if (prefixRetain > 0) 'r' else null
             val insert = StringBuilder()
-            var retain = 0
+            var retain = prefixRetain
             var deleteLen = 0
 
             fun addOp() {
@@ -222,7 +300,7 @@ class YText internal constructor(
                     action = a
                 }
             }
-            var item = branch.start
+            var item = first ?: branch.start
             while (item != null) {
                 val content = item.content
                 when (content) {
@@ -258,7 +336,9 @@ class YText internal constructor(
 
                     else -> {}
                 }
+                val traversed = item
                 item = item.right
+                if (traversed === lastTouched) break
             }
             addOp()
             while (delta.isNotEmpty() && delta.last() is TextDelta.Retain) delta.removeAt(delta.size - 1)

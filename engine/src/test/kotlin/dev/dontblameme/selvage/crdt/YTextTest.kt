@@ -210,4 +210,35 @@ class YTextTest {
         assertEquals(2, updates.size, "the edit after the cancellation did not emit its update")
         assertEquals(1, seen.size, "the edit after the cancellation did not reach its observers")
     }
+
+    /**
+     * One transaction edits A, then appends to B. A's observer runs before B's delta is
+     * computed, and its delete splits the item the transaction appended to B. B's pending
+     * delta must still cover the whole append, or the observer delta that follows it
+     * retains past the end of the text it applies to.
+     */
+    @Test
+    fun an_observer_delete_does_not_truncate_the_pending_delta_of_the_text_it_splits() {
+        val doc = Doc(1)
+        val a = doc.getText("a.txt")
+        val b = doc.getText("b.txt")
+        b.insert(0, "qq")
+        val bEvents = ArrayList<TextEvent>()
+        b.observe { bEvents.add(it) }
+        var deleted = false
+        a.observe {
+            if (!deleted) {
+                deleted = true
+                b.delete(3, 1)
+            }
+        }
+        doc.transact {
+            a.insert(0, "x")
+            b.insert(2, "ab")
+        }
+        assertEquals("qqa", b.toString())
+        assertEquals(listOf(TextDelta.Retain(2), TextDelta.Insert("ab")), bEvents[0].delta)
+        assertEquals(listOf(TextDelta.Retain(3), TextDelta.Delete(1)), bEvents[1].delta)
+        assertEquals(2, bEvents.size)
+    }
 }
