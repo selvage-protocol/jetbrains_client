@@ -33,7 +33,6 @@ import dev.dontblameme.selvage.intellij.settings.SelvageSettings
 import dev.dontblameme.selvage.intellij.ui.Notifier
 import dev.dontblameme.selvage.intellij.ui.Prompts
 import dev.dontblameme.selvage.intellij.ui.StatusWidgets
-import dev.dontblameme.selvage.sealed.Role
 import java.awt.datatransfer.StringSelection
 import java.io.IOException
 import java.nio.file.Path
@@ -930,8 +929,6 @@ class SelvageService : Disposable {
         const val MAX_FETCH_ALL_PATHS = 100
 
         fun get(): SelvageService = ApplicationManager.getApplication().getService(SelvageService::class.java)
-
-        fun roleOf(session: RoomSession): Role = session.role
 
         /**
          * The mirror opens untrusted, in the IDE's safe mode, as VS Code keeps it in Restricted Mode: its

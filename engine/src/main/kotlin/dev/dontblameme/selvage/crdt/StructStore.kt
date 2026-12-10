@@ -71,24 +71,6 @@ class StructStore {
         return struct
     }
 
-    /** Calls [f] on every struct in `[clockStart, clockStart + len)`, split to exactly that range. */
-    fun iterateStructs(
-        transaction: Transaction,
-        structs: MutableList<Struct>,
-        clockStart: Long,
-        len: Long,
-        f: (Struct) -> Unit,
-    ) {
-        if (len == 0L) return
-        val clockEnd = clockStart + len
-        var index = findIndexCleanStart(transaction, structs, clockStart)
-        do {
-            val struct = structs[index++]
-            if (clockEnd < struct.id.clock + struct.length) findIndexCleanStart(transaction, structs, clockEnd)
-            f(struct)
-        } while (index < structs.size && structs[index].id.clock < clockEnd)
-    }
-
     companion object {
         /** The index of the struct that holds [clock], by yjs's pivoting binary search. */
         fun findIndex(

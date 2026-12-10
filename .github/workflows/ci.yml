@@ -111,7 +111,7 @@ jobs:
       # What the specification's peer runner seals and verifies frames with, and the YAML reader
       # the release workflow's dry_run guard reads the workflows with.
       - name: install the peer runner's packages
-        run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3
+        run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3 hypothesis==6.168.1
 
       # The guard around a workflow's `dry_run` input (`scripts/check_dry_run_gating.py`):
       # `release.yml` declares one, its plan step carries `inputs.dry_run == true` and every step

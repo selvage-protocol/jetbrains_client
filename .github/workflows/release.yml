@@ -271,7 +271,7 @@ jobs:
 
       - name: install the peer runner's packages
         if: inputs.dry_run != true
-        run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3
+        run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3 hypothesis==6.168.1
 
       - name: the release workflow's dry_run gating
         if: inputs.dry_run != true

@@ -322,8 +322,6 @@ class RoomSession(
         ).joinToString("\n")
     }
 
-    fun isHostAway(): Boolean = awayDeadline != null
-
     fun isReconnecting(): Boolean = reconnecting
 
     fun inviteLabel(now: Long = System.currentTimeMillis()): String =
