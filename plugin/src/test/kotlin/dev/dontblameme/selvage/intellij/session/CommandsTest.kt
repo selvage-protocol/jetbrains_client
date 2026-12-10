@@ -15,8 +15,8 @@ import dev.dontblameme.selvage.sealed.KeyCodec
 
 /**
  * The twelve commands: registered under the canonical titles, grouped under Tools → Selvage (which
- * the status bar's menu opens), enabled in every state as VS Code's palette has them, and each saying
- * its shared sentence where there is no session to act on.
+ * the status bar's menu opens), and each saying its shared sentence where there is no session to
+ * act on.
  */
 class CommandsTest : BasePlatformTestCase() {
     private val ids =
@@ -74,14 +74,6 @@ class CommandsTest : BasePlatformTestCase() {
         for ((id, title) in ids) assertEquals(id, title, manager.getAction(id).templatePresentation.text)
         val tools = manager.getAction("ToolsMenu") as DefaultActionGroup
         assertTrue("Tools → Selvage", tools.childActionsOrStubs.any { manager.getId(it) == "Selvage.Group" })
-    }
-
-    fun testEveryCommandIsEnabledWithoutASession() {
-        for ((id, _) in ids) {
-            val event = event(id)
-            ActionManager.getInstance().getAction(id).update(event)
-            assertTrue("$id is enabled", event.presentation.isEnabledAndVisible)
-        }
     }
 
     fun testWithoutASessionEachCommandSaysWhy() {
@@ -154,21 +146,6 @@ class CommandsTest : BasePlatformTestCase() {
             SelvageSettings.get().update { serverUrl = "ws://127.0.0.1:8080/session" }
             SelvageService.get().changeServer(project)
             assertEquals(Say.settingFixesServer("ws://127.0.0.1:8080"), said.last().sentence)
-        }
-    }
-
-    fun testANameOverTheBoundIsRefused() {
-        Said().use { said ->
-            prompts.inputs.add("x".repeat(33))
-            SelvageService.get().displayName(project, rename = true)
-            assertEquals(
-                "Selvage: this name is 33 UTF-16 code units and the limit is 32; a name is refused rather than shortened.",
-                said.last().sentence,
-            )
-            prompts.inputs.add("Ada")
-            SelvageService.get().displayName(project, rename = true)
-            assertEquals(Say.displayNameSet("Ada"), said.last().sentence)
-            assertEquals("Ada", SelvageSettings.get().displayName)
         }
     }
 

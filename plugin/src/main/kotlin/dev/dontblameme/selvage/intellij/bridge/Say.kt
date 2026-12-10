@@ -1,10 +1,8 @@
 package dev.dontblameme.selvage.intellij.bridge
 
 /**
- * Every sentence this client puts in front of a person, worded as the VS Code client words it.
- * `VocabularyTest` renders each with `${}` for its holes and requires it among the sentences
- * `vscode_client/test/vocabulary.test.ts`
- * pins, except the few this editor says in its own words, which it pins by name.
+ * Every sentence this client puts in front of a person, worded as the VS Code client words it,
+ * except the few this editor says in its own words.
  */
 object Say {
     const val WRAP = "Selvage: "

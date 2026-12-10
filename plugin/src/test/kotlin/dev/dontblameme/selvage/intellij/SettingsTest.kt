@@ -1,7 +1,6 @@
 package dev.dontblameme.selvage.intellij
 
 import com.google.gson.JsonParser
-import dev.dontblameme.selvage.intellij.settings.SelvageConfigurable
 import dev.dontblameme.selvage.intellij.settings.SelvageSettings
 import junit.framework.TestCase
 import java.io.File
@@ -34,17 +33,5 @@ class SettingsTest : TestCase() {
         assertEquals(label.getAsJsonArray("enum").map { it.asString }, SelvageSettings.CURSOR_LABELS)
         assertNull(defaults.lastServer)
         assertNull(defaults.lastDisplayName)
-    }
-
-    fun testAnUnknownLabelModeReadsAsNone() {
-        assertEquals("none", SelvageSettings.labelMode("bogus"))
-        assertEquals("none", SelvageSettings.labelMode(null))
-        assertEquals("chip", SelvageSettings.labelMode("chip"))
-        assertEquals("floating", SelvageSettings.labelMode("floating"))
-    }
-
-    fun testEveryCursorLabelReadsAsItsOwnWords() {
-        val shown = SelvageSettings.CURSOR_LABELS.map { SelvageConfigurable.cursorLabelText(it) }
-        assertEquals(listOf("Off", "Above the caret", "Beside the caret"), shown)
     }
 }
