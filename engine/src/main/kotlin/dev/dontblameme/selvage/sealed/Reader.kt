@@ -75,6 +75,7 @@ class Reader(
     var committed: Map<String, Committed> = emptyMap()
         private set
     private var byId: Map<String, List<Committed>> = emptyMap()
+
     /** Insertion-ordered: `advance` reinserts, so iteration is least-to-most-recent. */
     val marks = LinkedHashMap<String, Long>()
 
@@ -255,6 +256,7 @@ class Reader(
         /** The listing ceiling a hold set is cut to: `listing_paths` and `listing_path_bytes_total` in `limits.json`. */
         const val MAX_HOLDS_PATHS = 100_000
         const val MAX_HOLDS_BYTES = 4L * 1024 * 1024
+
         /**
          * Whether a `kind = 0` plaintext carries document content: a SyncStep2 or an Update
          * anywhere in its stream, not only in its first message (§6.1 step 10). The walk is

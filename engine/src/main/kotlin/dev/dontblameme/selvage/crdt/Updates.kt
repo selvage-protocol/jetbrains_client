@@ -16,6 +16,7 @@ object Updates {
      * answer a sync request inside the transport bound at all.
      */
     const val MAX_PENDING_BYTES = 16 * 1024 * 1024
+
     /** Applies [update]; what cannot be integrated yet is kept pending until its dependencies arrive. */
     fun applyUpdate(
         doc: Doc,

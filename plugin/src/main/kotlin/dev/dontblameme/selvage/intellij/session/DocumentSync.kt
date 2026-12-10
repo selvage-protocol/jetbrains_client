@@ -317,9 +317,15 @@ class DocumentSync(
         // everything below mutates `Bound` state the EDT's syncs read. Off the EDT, hand the
         // event over whole; the echo guard in `changed` names a misrebuilt `before` divergence
         // instead of publishing against a stale shadow.
-        val app = com.intellij.openapi.application.ApplicationManager.getApplication()
+        val app =
+            com.intellij.openapi.application.ApplicationManager
+                .getApplication()
         if (app != null && !app.isDispatchThread) {
-            app.invokeLater({ changed(entry, event) }, com.intellij.openapi.application.ModalityState.nonModal())
+            app.invokeLater(
+                { changed(entry, event) },
+                com.intellij.openapi.application.ModalityState
+                    .nonModal(),
+            )
             return
         }
         if (echoGuard && entry.applying > 0) return
