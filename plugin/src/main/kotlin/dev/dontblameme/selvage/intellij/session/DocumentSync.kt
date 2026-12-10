@@ -328,6 +328,9 @@ class DocumentSync(
             app.invokeLater({ changed(entry, event, beforeNow to afterNow) }, ModalityState.nonModal())
             return
         }
+        // A deferred event can outlive its binding: unbind or dispose between queueing and
+        // running must not let it publish for a released path.
+        if (captured != null && (disposed || bound[entry.path] !== entry)) return
         if (echoGuard && entry.applying > 0) return
         if (viewer) {
             scheduleSync(entry)

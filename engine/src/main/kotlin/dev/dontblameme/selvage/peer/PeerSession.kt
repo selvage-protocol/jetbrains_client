@@ -795,10 +795,6 @@ class PeerSession(
         // §8.4). The tick that follows a re-seat is what holds it again while the gate is shut.
         awarenessHeld = false
         counter = 0
-        // The held state frame was sealed under the dead key for the old connection: a peer
-        // joining before the next signed state must not be answered with it, one generation
-        // stale. The first state after the re-seat holds a fresh one again.
-        heldStateFrame = null
         announcedAt = null
         handshakenAt = null
         resyncFrom = null
