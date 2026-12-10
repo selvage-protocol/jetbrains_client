@@ -8,10 +8,10 @@ excludes a dry run. The flag is worth exactly as much as that second half: the p
 it. A step added later with no condition does what the plan said it would not.
 
 This file is one file in six repositories — `reference_server`, `specification`,
-`vscode_client`, `nvim_client`, `web_client` and `jetbrains_client` — kept byte-identical with
-its suite, `scripts/test_check_dry_run_gating.py`, so nothing in it names one repository's
-workflows. Each runs it over its own `.github/workflows` from its own `scripts/ci-local.sh` and
-its own CI, because a regression there is otherwise found by a dispatch rather than by CI.
+`vscode_client`, `nvim_client`, `web_client` and `jetbrains_client` — kept byte-identical, so
+nothing in it names one repository's workflows. Each runs it over its own `.github/workflows`
+from its own `scripts/ci-local.sh` and its own CI, because a regression there is otherwise
+found by a dispatch rather than by CI.
 
 `actionlint` cannot see it. Every step in a file like these is syntactically valid, every `if:`
 is a well-formed expression and the file lints clean; the defect is *which steps do not carry
@@ -50,8 +50,6 @@ Run it directly, against a repository's workflows or a copy of them:
   * **A step before the plan step, or the plan step itself, that changes something outside
     the runner.** The prefix is what a dry run is meant to exercise — reads, refusals and the
     version computation — and nothing structural tells a read from a write there.
-    `test_the_prefix_is_not_read` in `scripts/test_check_dry_run_gating.py` pins that residual
-    rather than leaving it implied.
   * **A gate that depends on what a function returns or another context holds.** Those are
     unknown here, so a condition that excludes a dry run only through one of them is reported
     rather than assumed safe: a false alarm rather than a pass.

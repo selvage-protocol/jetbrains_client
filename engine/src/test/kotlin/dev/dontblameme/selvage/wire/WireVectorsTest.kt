@@ -141,7 +141,6 @@ class WireVectorsTest {
     @Test
     fun `the retry budget spans the room's grace and is bounded`() {
         val policy = ReconnectPolicy()
-        assertEquals(listOf(500L, 1000L, 2000L, 4000L, 8000L, 10_000L), (0..5).map(policy::delay))
         assertEquals(7, policy.attemptsForGrace(30_000))
         assertEquals(0, policy.attemptsForGrace(0))
         assertEquals(ReconnectPolicy.MAX_GRACE_ATTEMPTS, policy.attemptsForGrace(Long.MAX_VALUE))

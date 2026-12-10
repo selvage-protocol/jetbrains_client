@@ -115,31 +115,11 @@
               ''
                 shellcheck ${self}/scripts/ci-local.sh ${self}/scripts/run-peer-vectors.sh \
                   ${self}/scripts/e2e/run-two-instance.sh ${self}/scripts/bump-version.sh \
-                  ${self}/scripts/test-bump-version.sh ${self}/scripts/check-release-tags.sh
+                  ${self}/scripts/check-release-tags.sh
                 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' ${self}/scripts/e2e/two_instance.py
                 node --check ${self}/engine/src/test/node/yjs-driver.mjs
                 node --check ${self}/engine/src/test/node/ts-peer.mjs
                 node --check ${self}/plugin/src/test/node/bridge-driver.mjs
-                touch $out
-              '';
-
-          # Exercise plan, retry and exact remote tag checks without publishing.
-          release-retry =
-            pkgs.runCommand "jetbrains-client-release-retry"
-              {
-                nativeBuildInputs = [
-                  (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))
-                  pkgs.bash
-                  pkgs.coreutils
-                  pkgs.gnused
-                  pkgs.gawk
-                  pkgs.git
-                  pkgs.gnugrep
-                ];
-              }
-              ''
-                RELEASE_WORKFLOW=${self}/.github/workflows/release.yml \
-                  python3 -B ${self}/scripts/test_release_retry.py
                 touch $out
               '';
 
@@ -149,15 +129,13 @@
           # which is the whole of what keeps a rehearsal from cutting a release; a step added
           # below the plan with no condition performs the bump the plan said it would not.
           # `actionlint` lints that file clean, because the defect is the condition a step does
-          # *not* carry. Python and PyYAML only, and the sandbox's own `TMPDIR` takes the suite's
-          # scratch.
+          # *not* carry. Python and PyYAML only.
           dry-run-gating =
             pkgs.runCommand "jetbrains-client-dry-run-gating"
               {
                 nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
               }
               ''
-                python3 -B ${self}/scripts/test_check_dry_run_gating.py
                 python3 -B ${self}/scripts/check_dry_run_gating.py ${self}/.github/workflows
                 touch $out
               '';

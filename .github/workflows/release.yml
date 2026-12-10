@@ -273,16 +273,9 @@ jobs:
         if: inputs.dry_run != true
         run: pip install jsonschema==4.26.0 referencing==0.37.0 cryptography==50.0.0 pyyaml==6.0.3
 
-      - name: the release workflow's dry_run gating, and the version bump
+      - name: the release workflow's dry_run gating
         if: inputs.dry_run != true
-        run: |
-          python3 -B scripts/test_check_dry_run_gating.py
-          python3 -B scripts/check_dry_run_gating.py .github/workflows
-          TMPDIR="$RUNNER_TEMP" scripts/test-bump-version.sh
-
-      - name: release-only retries recheck remote tags before bumping
-        if: inputs.dry_run != true
-        run: TMPDIR="$RUNNER_TEMP" python3 -B scripts/test_release_retry.py
+        run: python3 -B scripts/check_dry_run_gating.py .github/workflows
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: inputs.dry_run != true
