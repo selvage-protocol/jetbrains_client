@@ -580,6 +580,7 @@ class RoomSession(
                 when {
                     !Grant.isGrantedPath(path) -> Say.NOT_A_ROOM_PATH
                     Grant.overFileBound(document.text) -> Say.refusal(GrantFolder.Refusal.TOO_LARGE)
+                    Editing.hasLoneSurrogate(document.text) -> Say.refusal(GrantFolder.Refusal.DAMAGED)
                     else -> null
                 }
             if (refusal != null) {
@@ -1217,9 +1218,10 @@ class RoomSession(
         try {
             mirrorWork.submit { mirror.remove() }.get(MIRROR_REMOVE_WAIT_S, java.util.concurrent.TimeUnit.SECONDS)
         } catch (e: java.util.concurrent.TimeoutException) {
-            // The listing write is still queued or running ahead of the removal on the same
-            // executor: deleting now, on this thread, races the write this ordering exists to
-            // follow. Leave the mirror: the next join's pruning removes it.
+            // The listing write is ahead of the removal on the same executor: deleting now, on
+            // this thread, races the write this ordering exists to follow. Resubmit behind it
+            // instead: same thread, no EDT block, and no mirror left for a later join to prune.
+            mirrorWork.execute { runCatching { mirror.remove() } }
             return
         } catch (e: java.util.concurrent.ExecutionException) {
             mirror.remove()

@@ -297,6 +297,10 @@ object Say {
             GrantFolder.Refusal.BINARY -> {
                 "it is a binary file, and a room carries text, so this is not a file that can be shared at all"
             }
+
+            GrantFolder.Refusal.DAMAGED -> {
+                "its text carries unpaired surrogates, which a room cannot carry as written"
+            }
         }
 
     const val NOT_A_ROOM_PATH = "it is not a path the room shares (excluded from the grant, or escaping the folder)"

@@ -254,8 +254,8 @@ class Reader(
         const val MAX_MARKS = 1024
 
         /** The listing ceiling a hold set is cut to: `listing_paths` and `listing_path_bytes_total` in `limits.json`. */
-        const val MAX_HOLDS_PATHS = 100_000
-        const val MAX_HOLDS_BYTES = 4L * 1024 * 1024
+        const val MAX_HOLDS_PATHS = Payload.MAX_LISTING_PATHS
+        const val MAX_HOLDS_BYTES = Payload.MAX_LISTING_BYTES
 
         /**
          * Whether a `kind = 0` plaintext carries document content: a SyncStep2 or an Update

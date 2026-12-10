@@ -255,7 +255,7 @@ class DocumentSync(
         if (viewer) lock(entry, true)
         if (seed && !viewer && !replica.has(path)) {
             val text = document.text
-            if (!Editing.hasLoneSurrogate(text) && replica.replaceIf(path, "", 0, 0, text)) {
+            if (replica.replaceIf(path, "", 0, 0, text)) {
                 entry.editor = replica.editorText(entry.path)
                 entry.shadow = entry.editor.text
             }
@@ -312,20 +312,20 @@ class DocumentSync(
     private fun changed(
         entry: Bound,
         event: DocumentEvent,
+        captured: Pair<String, String>? = null,
     ) {
         // The listener can fire on the thread that made the change, not only the EDT, and
-        // everything below mutates `Bound` state the EDT's syncs read. Off the EDT, hand the
-        // event over whole; the echo guard in `changed` names a misrebuilt `before` divergence
-        // instead of publishing against a stale shadow.
-        val app =
-            com.intellij.openapi.application.ApplicationManager
-                .getApplication()
-        if (app != null && !app.isDispatchThread) {
-            app.invokeLater(
-                { changed(entry, event) },
-                com.intellij.openapi.application.ModalityState
-                    .nonModal(),
-            )
+        // everything below mutates `Bound` state the EDT's syncs read. Off the EDT, capture
+        // the event's before/after window now and hand it over whole: rebuilding `before`
+        // from the live document when the runnable runs would read whatever text several
+        // later changes left, and the echo guard would call the divergence the person's own.
+        val app = ApplicationManager.getApplication()
+        if (!app.isDispatchThread) {
+            val afterNow = entry.document.text
+            val beforeNow =
+                afterNow.substring(0, event.offset) + event.oldFragment +
+                    afterNow.substring(event.offset + event.newLength)
+            app.invokeLater({ changed(entry, event, beforeNow to afterNow) }, ModalityState.nonModal())
             return
         }
         if (echoGuard && entry.applying > 0) return
@@ -335,9 +335,11 @@ class DocumentSync(
         }
         reports.localEdit(entry.path)
         moveSave(entry)
-        val after = entry.document.text
+        val after = captured?.second ?: entry.document.text
         val before =
-            after.substring(0, event.offset) + event.oldFragment + after.substring(event.offset + event.newLength)
+            captured?.first
+                ?: after.substring(0, event.offset) + event.oldFragment +
+                after.substring(event.offset + event.newLength)
         if (echoGuard && entry.editor.text != before) {
             entry.invalid = true
             scheduleSync(entry)

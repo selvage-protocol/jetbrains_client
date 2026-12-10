@@ -46,7 +46,7 @@ class GrantFolder(
     /** The one folder a single-root session shares. */
     constructor(root: Path, fold: Boolean = Grant.hostFoldsCase()) : this(listOf(Root(root)), fold)
 
-    enum class Refusal { NOT_GRANTED, MISSING, NOT_A_FILE, TOO_LARGE, BINARY }
+    enum class Refusal { NOT_GRANTED, MISSING, NOT_A_FILE, TOO_LARGE, BINARY, DAMAGED }
 
     sealed interface Read {
         data class Text(
