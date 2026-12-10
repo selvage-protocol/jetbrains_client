@@ -118,7 +118,6 @@ object Say {
 
     fun noOneHasFile() = "Selvage: no one in the room has a file open yet."
 
-    fun noSharedDocumentMatches(wanted: String) = "Selvage: no shared document matches \"$wanted\"."
 
     fun couldNotOpen(
         path: String,
@@ -238,7 +237,6 @@ object Say {
     fun disconnectedHost() =
         "Selvage: the connection ended and the session is over; this client cannot resume a hosting session, so it will not reconnect."
 
-    fun roomFull() = "Selvage: the room is full — it seats no more people."
 
     fun copyKept(
         sentence: String,
