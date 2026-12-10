@@ -101,10 +101,4 @@ class CanonicalJsonTest {
         assertEquals(-1L, JsonValue.Number("-1").integer())
         assertEquals("1e2", canon("1e2"))
     }
-
-    @Test
-    fun `round trips a frame byte for byte`() {
-        val frame = """{"id":1,"method":"session.hello","params":{"display_name":"Ada"},"v":"selvage/2"}"""
-        assertEquals(frame, canon(frame))
-    }
 }

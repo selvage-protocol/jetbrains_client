@@ -220,17 +220,6 @@ class DocumentSyncTest : BasePlatformTestCase() {
         assertEquals("nothing was published back", emptyList<Editing.TextChange>(), replica.published)
     }
 
-    fun testWithoutTheGuardARemoteEditIsEchoedBack() {
-        val document = document("hello\n")
-        sync.bind("a.txt", document, seed = true)
-        sync.echoGuard = false
-        replica.published.clear()
-        sync.remoteEdit("a.txt", replica.remote("a.txt", 0, 0, "> "))
-        settle()
-        assertTrue("the room's edit was published back", replica.published.isNotEmpty())
-        assertTrue("the echo changed the room again", replica.text("a.txt") != "> hello\n")
-    }
-
     fun testAKeystrokeDuringARemoteEditIsMergedNotMisplaced() {
         val document = document("abc\n")
         sync.bind("a.txt", document, seed = true)

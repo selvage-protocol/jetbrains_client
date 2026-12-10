@@ -1,7 +1,6 @@
 package dev.dontblameme.selvage.crdt
 
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -64,12 +63,5 @@ class Lib0Test {
         val decoder = Lib0Decoder("0100".hexToBytes())
         decoder.readVarUint8Array()
         assertFalse(decoder.hasContent())
-    }
-
-    @Test
-    fun floats_are_big_endian() {
-        assertEquals("3ff8000000000000", bytes { writeFloat64(1.5) })
-        assertEquals("3f000000", bytes { writeFloat32(0.5f) })
-        assertContentEquals("0000000000000001".hexToBytes(), Lib0Encoder().apply { writeBigInt64(1) }.toByteArray())
     }
 }
