@@ -103,17 +103,3 @@ val liveTest by tasks.registering(Test::class) {
     configureSuite()
 }
 
-// In-JVM benchmarks over the engine hot paths, in the test source set so they stay out of the
-// shipped engine jar. Run with `./gradlew :engine:bench` or scripts/bench.sh.
-tasks.register<JavaExec>("bench") {
-    description = "Runs the in-JVM engine benchmarks."
-    group = "verification"
-    classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("dev.dontblameme.selvage.bench.BenchKt")
-    jvmArgs("-XX:-UsePerfData")
-    args = project.providers
-        .gradleProperty("bench")
-        .orNull
-        ?.split(",")
-        ?.map { it.trim() } ?: emptyList()
-}
