@@ -173,9 +173,20 @@ def start_display(name):
     if not ready:
         raise Failure(f"{name}'s Xvfb named no display within {SPAWN_S:.0f}s")
     number = os.read(read, 64).decode().strip()
-    os.close(read)
+    # Keep the displayfd read end open for as long as Xvfb runs, which is this process's life.
+    # Closing it as soon as the number arrives races Xvfb's later writes, which then fail with
+    # "Cannot write display number to fd" and the server exits before any IDE connects.
     if not number.isdigit():
         raise Failure(f"{name}'s Xvfb answered {number!r}")
+
+    def drain_displayfd():
+        try:
+            os.set_blocking(read, False)
+            extra = os.read(read, 64)
+            if extra:
+                say(f"{name}: displayfd extra bytes {extra!r}")
+        except OSError:
+            pass
     # Xvfb reports its number before it accepts connections, and an IDE that connects in that gap
     # exits at startup: "Can't connect to X11 window server using ':1'". Wait until it accepts.
     path = f"/tmp/.X11-unix/X{number}"
@@ -189,6 +200,7 @@ def start_display(name):
         except OSError:
             probe.close()
             if time.monotonic() > deadline:
+                drain_displayfd()
                 raise Failure(f"{name}'s Xvfb on :{number} never accepted a connection at {path}")
             threading.Event().wait(POLL_S)
     display = f":{number}"
@@ -240,18 +252,22 @@ def start_display(name):
             except Exception as error:
                 last = [repr(error)]
             if process.poll() is not None:
+                drain_displayfd()
                 dump_xvfb_log()
                 raise Failure(f"{name}'s Xvfb on {display} exited with {process.poll()} before answering xdpyinfo")
             if time.monotonic() > handshake_deadline:
                 say(f"{name}: xdpyinfo on {display} last said {last}")
+                drain_displayfd()
                 dump_xvfb_log()
                 raise Failure(f"{name}'s Xvfb on {display} never completed an X handshake within {SPAWN_S:.0f}s")
             threading.Event().wait(POLL_S)
     else:
         say(f"{name}: xdpyinfo not available, keeping the socket probe as the readiness gate")
     if process.poll() is not None:
+        drain_displayfd()
         dump_xvfb_log()
         raise Failure(f"{name}'s Xvfb on {display} exited with {process.poll()}")
+    drain_displayfd()
     return display
 
 # --- an IDE ---------------------------------------------------------------------------------------
