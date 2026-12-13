@@ -229,7 +229,7 @@ jobs:
       - name: install Xvfb
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb fontconfig fonts-dejavu-core \
+          sudo apt-get install -y --no-install-recommends xvfb x11-utils xauth fontconfig fonts-dejavu-core \
             libfontconfig1 libfreetype6 libx11-6 libxext6 libxrender1 libxtst6 libxi6 \
             libxrandr2 libxcursor1 libxfixes3 libxxf86vm1 libgl1 libegl1 zlib1g
 

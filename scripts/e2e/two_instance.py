@@ -163,7 +163,7 @@ def start_display(name):
     fbdir = RUN / name / "screen"
     fbdir.mkdir(parents=True, exist_ok=True)
     read, write = os.pipe()
-    spawn(
+    process = spawn(
         f"{name}-xvfb",
         ["Xvfb", "-displayfd", str(write), "-screen", "0", SCREEN, "-nolisten", "tcp", "-nocursor", "-fbdir", str(fbdir)],
         pass_fds=(write,),
@@ -191,8 +191,47 @@ def start_display(name):
             if time.monotonic() > deadline:
                 raise Failure(f"{name}'s Xvfb on :{number} never accepted a connection at {path}")
             threading.Event().wait(POLL_S)
-    return f":{number}"
-
+    display = f":{number}"
+    say(
+        f"{name}: Xvfb pid={process.pid} poll={process.poll()} display={display} socket={path} "
+        f"inherited DISPLAY={os.environ.get('DISPLAY')!r} XAUTHORITY={os.environ.get('XAUTHORITY')!r} HOME={os.environ.get('HOME')!r}"
+    )
+    sockets = sorted(p.name for p in Path("/tmp/.X11-unix").glob("X*")) if Path("/tmp/.X11-unix").is_dir() else []
+    say(f"{name}: /tmp/.X11-unix sockets present: {sockets}")
+    lock = Path(f"/tmp/.X{number}-lock")
+    if lock.is_file():
+        say(f"{name}: lock /tmp/.X{number}-lock reads {lock.read_text(errors='replace').strip()!r}")
+    xauth = shutil.which("xauth")
+    if xauth:
+        try:
+            listed = subprocess.run([xauth, "list"], capture_output=True, text=True, timeout=10)
+            say(f"{name}: xauth list rc={listed.returncode}")
+            for line in (listed.stdout or listed.stderr).splitlines()[:20]:
+                parts = line.split()
+                say(f"  xauth: {' '.join(parts[:-1] + ['<redacted>'] if len(parts) >= 3 else parts)}")
+        except Exception as error:
+            say(f"{name}: xauth list failed: {error!r}")
+    else:
+        say(f"{name}: xauth not available")
+    xdpyinfo = shutil.which("xdpyinfo")
+    if xdpyinfo:
+        probe_env = {**os.environ, "DISPLAY": display}
+        try:
+            info = subprocess.run([xdpyinfo, "-display", display], capture_output=True, text=True, timeout=15, env=probe_env)
+            say(f"{name}: xdpyinfo -display {display} rc={info.returncode}")
+            for line in (info.stdout or info.stderr).splitlines()[:40]:
+                say(f"  xdpyinfo: {line}")
+        except Exception as error:
+            say(f"{name}: xdpyinfo failed: {error!r}")
+    else:
+        say(f"{name}: xdpyinfo not available")
+    say(f"{name}: Xvfb poll after probes={process.poll()}")
+    xvfb_log = RUN / f"{name}-xvfb.log"
+    if xvfb_log.is_file():
+        say(f"{name}: xvfb log tail ({xvfb_log}):")
+        for line in xvfb_log.read_text(errors="replace").splitlines()[-40:]:
+            say(f"  {line}")
+    return display
 
 # --- an IDE ---------------------------------------------------------------------------------------
 
@@ -270,6 +309,7 @@ class Ide:
             TMPDIR=str(self.home / "tmp"),
             XDG_CACHE_HOME=str(self.home / "cache"),
         )
+        say(f"{name}: launching IDE DISPLAY={environment.get('DISPLAY')!r} XAUTHORITY={environment.get('XAUTHORITY')!r} HOME={environment.get('HOME')!r}")
         argv = [str(Path(kit["ide"]) / "bin" / "idea")] + ([str(project)] if project else [])
         self.process = spawn(f"{name}-ide", argv, env=environment, cwd=self.home)
         self.socket = None
@@ -677,7 +717,7 @@ def main():
         for ide in (host, guest):
             if ide is None:
                 continue
-            for path in (RUN / f"{ide.name}-ide.log", ide.home / "log" / "idea.log"):
+            for path in (RUN / f"{ide.name}-ide.log", RUN / f"{ide.name}-xvfb.log", ide.home / "log" / "idea.log"):
                 if path.is_file():
                     say(f"  {ide.name} log tail ({path}):")
                     for line in path.read_text(errors="replace").splitlines()[-60:]:
