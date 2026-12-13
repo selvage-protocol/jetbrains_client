@@ -223,11 +223,10 @@ jobs:
 
       # Two real IDEs, each on its own Xvfb display, in one room with the TypeScript engine.
       - name: install Xvfb
-        run: sudo apt-get install -y --no-install-recommends xvfb fonts-dejavu-core libfontconfig1
+        run: sudo apt-get install -y --no-install-recommends xvfb
 
       - name: two IDEs and the TypeScript engine against a real selvaged
         run: scripts/e2e/run-two-instance.sh
         env:
           SELVAGE_VSCODE_CLIENT: ${{ github.workspace }}/.ci/vscode_client
           SELVAGE_SELVAGED: ${{ github.workspace }}/.ci/reference_server/target/release/selvaged
-          SELVAGE_E2E_LIBRARY_PATH: /usr/lib/x86_64-linux-gnu
