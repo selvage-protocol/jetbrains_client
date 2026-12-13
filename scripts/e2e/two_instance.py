@@ -213,24 +213,45 @@ def start_display(name):
             say(f"{name}: xauth list failed: {error!r}")
     else:
         say(f"{name}: xauth not available")
+    # A bare socket connect only proves Xvfb is listening, not that it answers the X protocol yet.
+    # The guest IDE connected in that gap and exited at startup while the host IDE saturated the
+    # runner, even though a later xdpyinfo handshake on the same display succeeded with no cookie.
+    # Gate on a completed handshake instead. Without xdpyinfo, keep the socket probe as the gate.
+    def dump_xvfb_log():
+        xvfb_log = RUN / f"{name}-xvfb.log"
+        if xvfb_log.is_file():
+            say(f"{name}: xvfb log tail ({xvfb_log}):")
+            for line in xvfb_log.read_text(errors="replace").splitlines()[-40:]:
+                say(f"  {line}")
+
     xdpyinfo = shutil.which("xdpyinfo")
     if xdpyinfo:
         probe_env = {**os.environ, "DISPLAY": display}
-        try:
-            info = subprocess.run([xdpyinfo, "-display", display], capture_output=True, text=True, timeout=15, env=probe_env)
-            say(f"{name}: xdpyinfo -display {display} rc={info.returncode}")
-            for line in (info.stdout or info.stderr).splitlines()[:40]:
-                say(f"  xdpyinfo: {line}")
-        except Exception as error:
-            say(f"{name}: xdpyinfo failed: {error!r}")
+        handshake_deadline = time.monotonic() + SPAWN_S
+        while True:
+            try:
+                info = subprocess.run(
+                    [xdpyinfo, "-display", display], capture_output=True, text=True, timeout=5, env=probe_env
+                )
+                if info.returncode == 0:
+                    say(f"{name}: xdpyinfo handshake on {display} ok, Xvfb poll={process.poll()}")
+                    break
+                last = (info.stderr or info.stdout).strip().splitlines()[-1:] or ["<no output>"]
+            except Exception as error:
+                last = [repr(error)]
+            if process.poll() is not None:
+                dump_xvfb_log()
+                raise Failure(f"{name}'s Xvfb on {display} exited with {process.poll()} before answering xdpyinfo")
+            if time.monotonic() > handshake_deadline:
+                say(f"{name}: xdpyinfo on {display} last said {last}")
+                dump_xvfb_log()
+                raise Failure(f"{name}'s Xvfb on {display} never completed an X handshake within {SPAWN_S:.0f}s")
+            threading.Event().wait(POLL_S)
     else:
-        say(f"{name}: xdpyinfo not available")
-    say(f"{name}: Xvfb poll after probes={process.poll()}")
-    xvfb_log = RUN / f"{name}-xvfb.log"
-    if xvfb_log.is_file():
-        say(f"{name}: xvfb log tail ({xvfb_log}):")
-        for line in xvfb_log.read_text(errors="replace").splitlines()[-40:]:
-            say(f"  {line}")
+        say(f"{name}: xdpyinfo not available, keeping the socket probe as the readiness gate")
+    if process.poll() is not None:
+        dump_xvfb_log()
+        raise Failure(f"{name}'s Xvfb on {display} exited with {process.poll()}")
     return display
 
 # --- an IDE ---------------------------------------------------------------------------------------
