@@ -387,7 +387,11 @@ jobs:
 
       - name: install Xvfb
         if: inputs.dry_run != true
-        run: sudo apt-get install -y --no-install-recommends xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb fontconfig fonts-dejavu-core \
+            libfontconfig1 libfreetype6 libx11-6 libxext6 libxrender1 libxtst6 libxi6 \
+            libxrandr2 libxcursor1 libxfixes3 libxxf86vm1 libgl1 libegl1 zlib1g
 
       - name: two IDEs and the TypeScript engine against a real selvaged
         if: inputs.dry_run != true
@@ -395,7 +399,7 @@ jobs:
         env:
           SELVAGE_VSCODE_CLIENT: ${{ github.workspace }}/.ci/vscode_client
           SELVAGE_SELVAGED: ${{ github.workspace }}/.ci/reference_server/target/release/selvaged
-
+          SELVAGE_E2E_LIBRARY_PATH: /usr/lib/x86_64-linux-gnu
       # `git commit -a` takes every tracked file that differs, so a tracked file the gate rewrote
       # would ride along in the bump. Refuse anything but the files the bump wrote.
       - name: refuse unless the tree is the one the bump wrote

@@ -188,7 +188,7 @@ class Ide:
         self.project = project
         self.seen = 0
         self.home = RUN / name
-        for part in ("config/options", "system", "plugins", "log", "tmp"):
+        for part in ("config/options", "system", "plugins", "log", "tmp", "cache"):
             (self.home / part).mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(kit["plugin"]) as archive:
             # The folder the plugin installs into is the zip's top folder; a generic one would be
@@ -245,12 +245,15 @@ class Ide:
             )
         self.display = start_display(name)
         environment = {key: value for key, value in os.environ.items() if key != "JAVA_TOOL_OPTIONS"}
+        # Each instance gets its own cache directory: two IDEs sharing one HOME raced to build
+        # the fontconfig cache there, and the loser could exit at startup with code 3.
         environment.update(
             DISPLAY=self.display,
             LD_LIBRARY_PATH=os.environ.get("SELVAGE_E2E_LIBRARY_PATH", ""),
             IDEA_PROPERTIES=str(self.home / "idea.properties"),
             IDEA_VM_OPTIONS=str(self.home / "idea.vmoptions"),
             TMPDIR=str(self.home / "tmp"),
+            XDG_CACHE_HOME=str(self.home / "cache"),
         )
         argv = [str(Path(kit["ide"]) / "bin" / "idea")] + ([str(project)] if project else [])
         self.process = spawn(f"{name}-ide", argv, env=environment, cwd=self.home)
@@ -655,6 +658,15 @@ def main():
                         say(f"  {ide.name} session: {json.dumps(shown, ensure_ascii=False)[:800]}")
                 except Exception as error:
                     say(f"  {ide.name}: no state ({error!r})")
+        # The launcher's own output and the IDE log tail: an exit at startup is explained nowhere else.
+        for ide in (host, guest):
+            if ide is None:
+                continue
+            for path in (RUN / f"{ide.name}-ide.log", ide.home / "log" / "idea.log"):
+                if path.is_file():
+                    say(f"  {ide.name} log tail ({path}):")
+                    for line in path.read_text(errors="replace").splitlines()[-60:]:
+                        say(f"    {line}")
         return 1
     finally:
         stop_all()
