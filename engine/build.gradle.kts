@@ -11,6 +11,11 @@ application {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions {
+        // The plugin ships this jar into an IDE carrying the 2.4 standard library (see the
+        // plugin module), so its bytecode must not reference a newer library either.
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4)
+    }
 }
 
 dependencies {

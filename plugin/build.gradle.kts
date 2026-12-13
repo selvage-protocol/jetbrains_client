@@ -3,7 +3,7 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     kotlin("jvm")
-    id("org.jetbrains.intellij.platform") version "2.19.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 repositories {
@@ -20,6 +20,10 @@ val ideVersion = providers.gradleProperty("selvage.ideVersion").getOrElse("2026.
 kotlin {
     jvmToolchain(21)
     compilerOptions {
+        // The IDE carries the standard library for the `sinceBuild` below (262 carries 2.4), and
+        // the plugin ships none, so the compiler must not emit references past that library.
+        // Kotlin 2.5 calls a `when` helper that exists only in its own library.
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4)
         // Implementing a platform interface adds no bridges to its default methods, which the
         // Plugin Verifier would read as this plugin calling and overriding them.
         jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)

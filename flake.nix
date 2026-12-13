@@ -47,6 +47,8 @@
               t.python
               # The display each instance of the two-IDE end-to-end test draws on.
               pkgs.xvfb
+              pkgs.xdpyinfo
+              pkgs.xauth
               pkgs.lychee
               # The workflows' lint, which runs the `run:` blocks through the shellcheck above.
               pkgs.actionlint

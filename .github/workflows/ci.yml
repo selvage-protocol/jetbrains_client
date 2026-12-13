@@ -222,11 +222,20 @@ jobs:
         run: lychee --config lychee.toml --no-progress README.md docs
 
       # Two real IDEs, each on its own Xvfb display, in one room with the TypeScript engine.
+      # Two real IDEs, each on its own Xvfb display, in one room with the TypeScript engine.
+      # The packages are the Ubuntu spellings of the libraries the flake's dev shell puts on
+      # SELVAGE_E2E_LIBRARY_PATH (see flake.nix): the bundled JBR exits at startup, code 3,
+      # when libfontconfig or /etc/fonts/fonts.conf is missing.
       - name: install Xvfb
-        run: sudo apt-get install -y --no-install-recommends xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb x11-utils xauth fontconfig fonts-dejavu-core \
+            libfontconfig1 libfreetype6 libx11-6 libxext6 libxrender1 libxtst6 libxi6 \
+            libxrandr2 libxcursor1 libxfixes3 libxxf86vm1 libgl1 libegl1 zlib1g
 
       - name: two IDEs and the TypeScript engine against a real selvaged
         run: scripts/e2e/run-two-instance.sh
         env:
           SELVAGE_VSCODE_CLIENT: ${{ github.workspace }}/.ci/vscode_client
           SELVAGE_SELVAGED: ${{ github.workspace }}/.ci/reference_server/target/release/selvaged
+          SELVAGE_E2E_LIBRARY_PATH: /usr/lib/x86_64-linux-gnu

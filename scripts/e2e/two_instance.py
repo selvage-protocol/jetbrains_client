@@ -163,7 +163,7 @@ def start_display(name):
     fbdir = RUN / name / "screen"
     fbdir.mkdir(parents=True, exist_ok=True)
     read, write = os.pipe()
-    spawn(
+    process = spawn(
         f"{name}-xvfb",
         ["Xvfb", "-displayfd", str(write), "-screen", "0", SCREEN, "-nolisten", "tcp", "-nocursor", "-fbdir", str(fbdir)],
         pass_fds=(write,),
@@ -173,11 +173,102 @@ def start_display(name):
     if not ready:
         raise Failure(f"{name}'s Xvfb named no display within {SPAWN_S:.0f}s")
     number = os.read(read, 64).decode().strip()
-    os.close(read)
+    # Keep the displayfd read end open for as long as Xvfb runs, which is this process's life.
+    # Closing it as soon as the number arrives races Xvfb's later writes, which then fail with
+    # "Cannot write display number to fd" and the server exits before any IDE connects.
     if not number.isdigit():
         raise Failure(f"{name}'s Xvfb answered {number!r}")
-    return f":{number}"
 
+    def drain_displayfd():
+        try:
+            os.set_blocking(read, False)
+            extra = os.read(read, 64)
+            if extra:
+                say(f"{name}: displayfd extra bytes {extra!r}")
+        except OSError:
+            pass
+    # Xvfb reports its number before it accepts connections, and an IDE that connects in that gap
+    # exits at startup: "Can't connect to X11 window server using ':1'". Wait until it accepts.
+    path = f"/tmp/.X11-unix/X{number}"
+    deadline = time.monotonic() + SPAWN_S
+    while True:
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            probe.connect(path)
+            probe.close()
+            break
+        except OSError:
+            probe.close()
+            if time.monotonic() > deadline:
+                drain_displayfd()
+                raise Failure(f"{name}'s Xvfb on :{number} never accepted a connection at {path}")
+            threading.Event().wait(POLL_S)
+    display = f":{number}"
+    say(
+        f"{name}: Xvfb pid={process.pid} poll={process.poll()} display={display} socket={path} "
+        f"inherited DISPLAY={os.environ.get('DISPLAY')!r} XAUTHORITY={os.environ.get('XAUTHORITY')!r} HOME={os.environ.get('HOME')!r}"
+    )
+    sockets = sorted(p.name for p in Path("/tmp/.X11-unix").glob("X*")) if Path("/tmp/.X11-unix").is_dir() else []
+    say(f"{name}: /tmp/.X11-unix sockets present: {sockets}")
+    lock = Path(f"/tmp/.X{number}-lock")
+    if lock.is_file():
+        say(f"{name}: lock /tmp/.X{number}-lock reads {lock.read_text(errors='replace').strip()!r}")
+    xauth = shutil.which("xauth")
+    if xauth:
+        try:
+            listed = subprocess.run([xauth, "list"], capture_output=True, text=True, timeout=10)
+            say(f"{name}: xauth list rc={listed.returncode}")
+            for line in (listed.stdout or listed.stderr).splitlines()[:20]:
+                parts = line.split()
+                say(f"  xauth: {' '.join(parts[:-1] + ['<redacted>'] if len(parts) >= 3 else parts)}")
+        except Exception as error:
+            say(f"{name}: xauth list failed: {error!r}")
+    else:
+        say(f"{name}: xauth not available")
+    # A bare socket connect only proves Xvfb is listening, not that it answers the X protocol yet.
+    # The guest IDE connected in that gap and exited at startup while the host IDE saturated the
+    # runner, even though a later xdpyinfo handshake on the same display succeeded with no cookie.
+    # Gate on a completed handshake instead. Without xdpyinfo, keep the socket probe as the gate.
+    def dump_xvfb_log():
+        xvfb_log = RUN / f"{name}-xvfb.log"
+        if xvfb_log.is_file():
+            say(f"{name}: xvfb log tail ({xvfb_log}):")
+            for line in xvfb_log.read_text(errors="replace").splitlines()[-40:]:
+                say(f"  {line}")
+
+    xdpyinfo = shutil.which("xdpyinfo")
+    if xdpyinfo:
+        probe_env = {**os.environ, "DISPLAY": display}
+        handshake_deadline = time.monotonic() + SPAWN_S
+        while True:
+            try:
+                info = subprocess.run(
+                    [xdpyinfo, "-display", display], capture_output=True, text=True, timeout=5, env=probe_env
+                )
+                if info.returncode == 0:
+                    say(f"{name}: xdpyinfo handshake on {display} ok, Xvfb poll={process.poll()}")
+                    break
+                last = (info.stderr or info.stdout).strip().splitlines()[-1:] or ["<no output>"]
+            except Exception as error:
+                last = [repr(error)]
+            if process.poll() is not None:
+                drain_displayfd()
+                dump_xvfb_log()
+                raise Failure(f"{name}'s Xvfb on {display} exited with {process.poll()} before answering xdpyinfo")
+            if time.monotonic() > handshake_deadline:
+                say(f"{name}: xdpyinfo on {display} last said {last}")
+                drain_displayfd()
+                dump_xvfb_log()
+                raise Failure(f"{name}'s Xvfb on {display} never completed an X handshake within {SPAWN_S:.0f}s")
+            threading.Event().wait(POLL_S)
+    else:
+        say(f"{name}: xdpyinfo not available, keeping the socket probe as the readiness gate")
+    if process.poll() is not None:
+        drain_displayfd()
+        dump_xvfb_log()
+        raise Failure(f"{name}'s Xvfb on {display} exited with {process.poll()}")
+    drain_displayfd()
+    return display
 
 # --- an IDE ---------------------------------------------------------------------------------------
 
@@ -188,7 +279,7 @@ class Ide:
         self.project = project
         self.seen = 0
         self.home = RUN / name
-        for part in ("config/options", "system", "plugins", "log", "tmp"):
+        for part in ("config/options", "system", "plugins", "log", "tmp", "cache"):
             (self.home / part).mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(kit["plugin"]) as archive:
             # The folder the plugin installs into is the zip's top folder; a generic one would be
@@ -245,13 +336,17 @@ class Ide:
             )
         self.display = start_display(name)
         environment = {key: value for key, value in os.environ.items() if key != "JAVA_TOOL_OPTIONS"}
+        # Each instance gets its own cache directory: two IDEs sharing one HOME raced to build
+        # the fontconfig cache there, and the loser could exit at startup with code 3.
         environment.update(
             DISPLAY=self.display,
             LD_LIBRARY_PATH=os.environ.get("SELVAGE_E2E_LIBRARY_PATH", ""),
             IDEA_PROPERTIES=str(self.home / "idea.properties"),
             IDEA_VM_OPTIONS=str(self.home / "idea.vmoptions"),
             TMPDIR=str(self.home / "tmp"),
+            XDG_CACHE_HOME=str(self.home / "cache"),
         )
+        say(f"{name}: launching IDE DISPLAY={environment.get('DISPLAY')!r} XAUTHORITY={environment.get('XAUTHORITY')!r} HOME={environment.get('HOME')!r}")
         argv = [str(Path(kit["ide"]) / "bin" / "idea")] + ([str(project)] if project else [])
         self.process = spawn(f"{name}-ide", argv, env=environment, cwd=self.home)
         self.socket = None
@@ -655,6 +750,15 @@ def main():
                         say(f"  {ide.name} session: {json.dumps(shown, ensure_ascii=False)[:800]}")
                 except Exception as error:
                     say(f"  {ide.name}: no state ({error!r})")
+        # The launcher's own output and the IDE log tail: an exit at startup is explained nowhere else.
+        for ide in (host, guest):
+            if ide is None:
+                continue
+            for path in (RUN / f"{ide.name}-ide.log", RUN / f"{ide.name}-xvfb.log", ide.home / "log" / "idea.log"):
+                if path.is_file():
+                    say(f"  {ide.name} log tail ({path}):")
+                    for line in path.read_text(errors="replace").splitlines()[-60:]:
+                        say(f"    {line}")
         return 1
     finally:
         stop_all()
