@@ -176,6 +176,21 @@ def start_display(name):
     os.close(read)
     if not number.isdigit():
         raise Failure(f"{name}'s Xvfb answered {number!r}")
+    # Xvfb reports its number before it accepts connections, and an IDE that connects in that gap
+    # exits at startup: "Can't connect to X11 window server using ':1'". Wait until it accepts.
+    path = f"/tmp/.X11-unix/X{number}"
+    deadline = time.monotonic() + SPAWN_S
+    while True:
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            probe.connect(path)
+            probe.close()
+            break
+        except OSError:
+            probe.close()
+            if time.monotonic() > deadline:
+                raise Failure(f"{name}'s Xvfb on :{number} never accepted a connection at {path}")
+            threading.Event().wait(POLL_S)
     return f":{number}"
 
 
