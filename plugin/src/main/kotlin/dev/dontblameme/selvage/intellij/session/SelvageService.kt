@@ -920,7 +920,7 @@ class SelvageService : Disposable {
     }
 
     companion object {
-        const val CLIENT = "selvage-jetbrains/0.4.8"
+        const val CLIENT = "selvage-jetbrains/0.4.9"
 
         /** The participant pickers' placeholder. */
         const val PICK_A_PARTICIPANT = "Pick a participant"
